@@ -24,24 +24,36 @@
 ** 24/05/2026   Ian Bond      Note that there is no explicit commit after the PL/SQL function import.demo_imp returns.
 **                            The program relies on the SQL*PLUS parameter EXITCOMMIT being set to ON.
 **                            When SQL*Plus exits, if EXITCOMMIT is ON a COMMIT is issued, otherwise a ROLLBACK is issued.
+** 28/11/2026   Ian Bond      Explicitly finalise all transactions and return import status.
 */
 
 SET SERVEROUTPUT ON
-DECLARE 
+WHENEVER OSERROR EXIT FAILURE ROLLBACK
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+VARIABLE import_status NUMBER
+DECLARE
   v_filename VARCHAR2(100) := '&1';
   v_result BOOLEAN;
 BEGIN
+  :import_status := 1;
   util_admin.log_message('Data Import from file: '||v_filename);
   v_result := import.demo_imp(v_filename);
   IF v_result THEN
+    COMMIT;  /* Commit new demo data before reporting success. */
+    :import_status := 0;
     util_admin.log_message('Success!');
-    /* No explicit commit, we are relying on SQL*Plus parameter EXITCOMMIT ON */
   ELSE
-    raise_application_error (-20099,'Import failed. View errors in IMPORTERROR for file '||v_filename);
+    /* DEMO_IMP has rejected the data or rolled back its failed changes. */
+    util_admin.log_message('Demo import failed. View errors in IMPORTERROR for file '||v_filename,
+                           NULL,'IMPORT_DEMO.SQL','B','E');
+    COMMIT;  /* Retain diagnostics and staging cleanup. */
   END IF;
 EXCEPTION
   WHEN OTHERS THEN
-    util_admin.log_message('Error importing file '||v_filename,SQLERRM,'IMPORT_DEMO.SQL','B','E');
+    ROLLBACK;  /* Do not commit unknown pending business changes. */
+    :import_status := 1;
+    util_admin.log_message('Unexpected error importing file '||v_filename,SQLERRM,'IMPORT_DEMO.SQL','B','E');
+    COMMIT;  /* Retain diagnostics written after rollback. */
 END;
 /
-EXIT
+EXIT :import_status ROLLBACK

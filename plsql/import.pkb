@@ -45,7 +45,8 @@ CREATE OR REPLACE PACKAGE BODY import AS
     END LOOP;
   EXCEPTION
     WHEN OTHERS THEN
-      util_admin.log_message('Error deleting from IMPORTCSV FileID is ' || to_char(p_fileid), sqlerrm, 'IMPORT.DELETE_ERROR', 'B', gc_error);
+      util_admin.log_message('Error deleting from IMPORTERROR for FileID ' || to_char(p_fileid), sqlerrm, 'IMPORT.DELETE_ERROR', 'B', gc_error);
+      RAISE;
   END delete_error;
 
   /*
@@ -254,7 +255,8 @@ CREATE OR REPLACE PACKAGE BODY import AS
   **   <exception_name1>      - <brief description>
   */
   FUNCTION ord_valid (
-    p_fileid IN importcsv.fileid%TYPE
+    p_fileid IN importcsv.fileid%TYPE,
+    p_filename IN VARCHAR2
   ) RETURN BOOLEAN IS
     -- Cursors
     --
@@ -305,11 +307,16 @@ CREATE OR REPLACE PACKAGE BODY import AS
     l_custid          customer.custid%TYPE;
     l_shipdate        ord.shipdate%TYPE;
     l_prodid          item.prodid%TYPE;
-    l_qty             item.qty%TYPE;
+    l_qty             NUMBER; -- Validate before assignment to the ITEM column type.
+    l_has_rows        BOOLEAN := FALSE;
     --
   BEGIN
     l_valid := true;
     FOR r_csv IN csv_cur(p_fileid) LOOP
+      l_has_rows := TRUE;
+      l_key_value := NULL;
+      l_orderdate := NULL;
+      l_shipdate := NULL;
       l_current_csv := r_csv.csv_rec; -- Current csv_rec for error reporting
       l_filename := r_csv.filename;
 
@@ -332,7 +339,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- as there cannot be a successful import. These error messages will need to be deleted manually.
       BEGIN
       
-        IF l_f_ordref IS NULL THEN
+        IF TRIM(l_f_ordref) IS NULL THEN
           RAISE e_null_field;
         END IF;
         
@@ -535,6 +542,11 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- QTY validation
       BEGIN
         l_qty := to_number(l_f_qty);
+        IF l_qty IS NULL OR l_qty <= 0 OR l_qty > 99999999 OR l_qty <> TRUNC(l_qty) THEN
+          l_valid := FALSE;
+          import_error(r_csv.filename, r_csv.csv_rec,
+                       'Qty must be a whole number from 1 to 99999999', l_key_value);
+        END IF;
       EXCEPTION
         WHEN invalid_number THEN
           l_valid := false;
@@ -552,6 +564,10 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
     END LOOP;
 
+    IF NOT l_has_rows THEN
+      import_error(p_filename, NULL, 'No sales order records found in CSV file.');
+      l_valid := FALSE;
+    END IF;
     RETURN l_valid;
   EXCEPTION
     WHEN OTHERS THEN
@@ -604,6 +620,9 @@ CREATE OR REPLACE PACKAGE BODY import AS
     l_current_csv  importcsv.csv_rec%TYPE;
     l_valid        BOOLEAN;
     l_first_field  VARCHAR2(7);
+    l_project_seen BOOLEAN := FALSE;
+    l_project_rows PLS_INTEGER := 0;
+    l_header_csv   importcsv.csv_rec%TYPE;
     --
     -- CSV field values
     --
@@ -625,7 +644,14 @@ CREATE OR REPLACE PACKAGE BODY import AS
       l_filename := r_csv.filename;
       l_first_field := UPPER(SUBSTR(r_csv.csv_rec,1,7)); -- Check first field to detect header 
       IF l_first_field = lc_header_id THEN
-        -- Validate header record
+        -- Validate header record and ensure the preceding project has data.
+        IF l_project_seen AND l_project_rows = 0 THEN
+          l_valid := FALSE;
+          import_error(l_filename, l_header_csv, 'Statistics project has no data records.', l_key_value);
+        END IF;
+        l_project_seen := TRUE;
+        l_project_rows := 0;
+        l_header_csv := r_csv.csv_rec;
         
         -- Extract fields from CSV record
         l_project_desc := util_string.get_field(r_csv.csv_rec, 2, lc_delim);
@@ -636,7 +662,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
         -- Note that the error messages for duplicate or invalid KEY_VALUE (PROJECT DESC) will remain in the IMPORTERROR table,
         -- as there cannot be a successful import. These error messages will need to be deleted manually.
         BEGIN
-          l_key_value := SUBSTR(l_project_desc, 1,LENGTH(l_key_value));
+          l_key_value := SUBSTR(l_project_desc, 1, 30); -- IMPORTCSV.KEY_VALUE is VARCHAR2(30)
           UPDATE importcsv
           SET
             key_value = l_key_value
@@ -650,6 +676,13 @@ CREATE OR REPLACE PACKAGE BODY import AS
                                                       || ' invalid', l_project_desc);
         END;
       ELSE
+        -- Every body record must belong to a preceding project header.
+        IF NOT l_project_seen THEN
+          l_valid := FALSE;
+          import_error(r_csv.filename, r_csv.csv_rec, 'Statistics data before first PROJECT header.');
+        ELSE
+          l_project_rows := l_project_rows + 1;
+        END IF;
         -- Validate body records
         BEGIN
           UPDATE importcsv
@@ -690,6 +723,14 @@ CREATE OR REPLACE PACKAGE BODY import AS
       END IF;
     END LOOP;
     
+    IF NOT l_project_seen THEN
+      l_valid := FALSE;
+      import_error(l_filename, l_current_csv, 'CSV file contains no PROJECT header.');
+    ELSIF l_project_rows = 0 THEN
+      l_valid := FALSE;
+      import_error(l_filename, l_header_csv, 'Statistics project has no data records.', l_key_value);
+    END IF;
+
     RETURN l_valid;
   EXCEPTION
     WHEN OTHERS THEN
@@ -745,6 +786,15 @@ CREATE OR REPLACE PACKAGE BODY import AS
     END IF;
     SAVEPOINT csv_data_loaded;
 
+    -- A header-only file contains no importable demo data.
+    SELECT COUNT(*) INTO l_rec_count
+      FROM importcsv
+      WHERE fileid = l_fileid
+        AND UPPER(SUBSTR(csv_rec, 1, 12)) <> '"ENTRY DATE"';
+    IF l_rec_count = 0 THEN
+      raise_application_error(-20010, 'CSV file contains no demo data: ' || p_filename);
+    END IF;
+
     -- Validate the data in the staging table, recording all errors found. 
     -- If no errors, proceed, otherwise delete IMPORTCSV data
     -- and exit.
@@ -754,6 +804,9 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- NB: Cannot ROLLBACK to before_load_csv as you would lose the recorded invalid data messages
       -- in the table importerror.
       l_rec_count := util_file.delete_csv(l_fileid);
+      IF l_rec_count = -1 THEN
+        raise_application_error(-20011, 'Unable to delete staging data for ' || p_filename);
+      END IF;
       RAISE e_invalid_data;
     END IF;
 
@@ -791,9 +844,13 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
     -- Delete data from staging table. 
     l_rec_count := util_file.delete_csv(l_fileid);
+    IF l_rec_count = -1 THEN
+      raise_application_error(-20011, 'Unable to delete staging data for ' || p_filename);
+    END IF;
 
-    -- Move CSV file to processed directory
-    util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename);
+    -- A failed archive move must not be reported as a successful import.
+    util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename,
+                          p_raise_on_error => TRUE);
 
     -- Import completed without errors
     l_result := true;
@@ -890,12 +947,15 @@ CREATE OR REPLACE PACKAGE BODY import AS
     -- Validate the data in the staging table, recording all errors found. 
     -- If no errors, proceed, otherwise delete IMPORTCSV data
     -- and exit.
-    IF NOT ord_valid(l_fileid) THEN
+    IF NOT ord_valid(l_fileid, p_filename) THEN
       -- Invalid order data found
       -- Delete data from staging table. CSV file will need to be fixed and re-processed.
       -- NB: Cannot ROLLBACK to before_load_csv as you would lose the recorded invalid data messages
       -- in the table importerror.
       l_rec_count := util_file.delete_csv(l_fileid);
+      IF l_rec_count = -1 THEN
+        raise_application_error(-20011, 'Unable to delete staging data for ' || p_filename);
+      END IF;
       RAISE e_invalid_data;
     END IF;
 
@@ -904,7 +964,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
     -- CSV data validated OK. 
     -- Process the CSV data in the staging table
     --
-    l_prev_ordref := ' ';
+    l_prev_ordref := NULL;
     FOR r_csv IN csv_cur(l_fileid) LOOP
 
       -- Store the current CSV record for error reporting  
@@ -914,7 +974,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- Extract the Order Reference field from the CSV record
       -- ORDREF is used to detect each distinct order 
       l_ordref := NVL(util_string.get_field(r_csv.csv_rec, 1, lc_delim),'NONE');
-      IF l_ordref <> l_prev_ordref THEN
+      IF l_prev_ordref IS NULL OR l_ordref <> l_prev_ordref THEN
         -- New order, at change of ORDREF.
 
         -- Generate the next ORDID at the change of ORDREF
@@ -1029,9 +1089,13 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
     -- Delete data from staging table. 
     l_rec_count := util_file.delete_csv(l_fileid);
+    IF l_rec_count = -1 THEN
+      raise_application_error(-20011, 'Unable to delete staging data for ' || p_filename);
+    END IF;
 
-    -- Move CSV file to processed directory
-    util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename);
+    -- A failed archive move must not be reported as a successful import.
+    util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename,
+                          p_raise_on_error => TRUE);
 
     -- Import completed without errors
     l_result := true;
@@ -1129,6 +1193,9 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- NB: Cannot ROLLBACK to before_load_csv as you would lose the recorded invalid data messages
       -- in the table importerror.
       l_rec_count := util_file.delete_csv(l_fileid);
+      IF l_rec_count = -1 THEN
+        raise_application_error(-20011, 'Unable to delete staging data for ' || p_filename);
+      END IF;
       RAISE e_invalid_data;
     END IF;
 
@@ -1178,9 +1245,13 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
     -- Delete data from staging table. 
     l_rec_count := util_file.delete_csv(l_fileid);
+    IF l_rec_count = -1 THEN
+      raise_application_error(-20011, 'Unable to delete staging data for ' || p_filename);
+    END IF;
 
-    -- Move CSV file to processed directory
-    util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename);
+    -- A failed archive move must not be reported as a successful import.
+    util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename,
+                          p_raise_on_error => TRUE);
 
     -- Import completed without errors, return table listing project_id imported
     RETURN tb_project_id;

@@ -83,6 +83,7 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
     l_filename plsql_constants.filenamelength_t;
     l_open_mode VARCHAR2(2);
     l_f1 UTL_FILE.FILE_TYPE;
+    l_file_open BOOLEAN := FALSE;
     l_rec plsql_constants.maxvarchar2_t;
     l_fileid importcsv.fileid%TYPE;
   BEGIN
@@ -92,11 +93,13 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
     l_filename := p_filename;
 
     IF NOT file_exists(l_directory, l_filename) THEN
-      RAISE e_file_not_found;
+      util_admin.log_message('File not found '||l_directory||gc_directory_delimiter||l_filename,NULL,'UTIL_FILE.LOAD_CSV','B',gc_error);
+      RETURN -1;
     END IF;
 
     l_open_mode := 'r';
     l_f1 := utl_file.fopen(l_directory,l_filename,l_open_mode,gc_max_linesize);
+    l_file_open := TRUE;
 
     SELECT importcsv_fileid_seq.NEXTVAL INTO l_fileid FROM dual;
 
@@ -117,16 +120,23 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
     END LOOP;
 
     utl_file.fclose(l_f1);
+    l_file_open := FALSE;
+    IF l_rec_count = 0 THEN
+      raise_application_error(-20010, 'CSV file contains no records: ' || l_filename);
+    END IF;
     RETURN l_fileid;
   EXCEPTION
-    WHEN E_FILE_NOT_FOUND THEN
-      util_admin.log_message('File not found '||l_directory||gc_directory_delimiter||l_filename,SQLERRM,'UTIL_FILE.LOAD_CSV','B',gc_error);
-      RETURN -1;
-    WHEN NO_DATA_FOUND THEN
-      utl_file.fclose(l_f1);
-      RETURN 0;
     WHEN OTHERS THEN
-      RETURN 0;
+      -- Preserve the original exception even if closing the file fails.
+      IF l_file_open THEN
+        BEGIN
+          utl_file.fclose(l_f1);
+        EXCEPTION
+          WHEN OTHERS THEN NULL;
+        END;
+      END IF;
+      -- The calling import function rolls back its staging changes.
+      RAISE;
   END load_csv;
 
 
@@ -150,7 +160,8 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
     src_filename   IN VARCHAR2,
     dest_location  IN VARCHAR2,
     dest_filename  IN VARCHAR2,
-    overwrite      IN BOOLEAN DEFAULT FALSE
+    overwrite      IN BOOLEAN DEFAULT FALSE,
+    p_raise_on_error IN BOOLEAN DEFAULT FALSE
   ) 
   IS
   BEGIN
@@ -162,6 +173,9 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
   EXCEPTION
     WHEN OTHERS THEN
       util_admin.log_message('Error renaming from '||src_location||gc_directory_delimiter||src_filename||' to '||dest_location||gc_directory_delimiter||dest_filename,SQLERRM,'UTIL_FILE.RENAME_FILE','B',gc_error);
+      IF p_raise_on_error THEN
+        RAISE;
+      END IF;
   END rename_file;
 
 END util_file;

@@ -12,6 +12,7 @@ CREATE OR REPLACE PACKAGE util_file AS
   ** Date            Name                 Description
   **------------------------------------------------------------------------
   ** 13/06/2022      Ian Bond             Program created
+  ** 28/11/2026      Ian Bond             Propagate load failures; optional strict file rename.
   **   
   */
 
@@ -64,15 +65,16 @@ CREATE OR REPLACE PACKAGE util_file AS
   **    1. Load the contents of the CSV file into the staging table IMPORTCSV.
   **    2. Generate a unique FILEID to identify the group of records loaded from the CSV file. 
   **    3. Give each row in IMPORTCSV a unique, automatically generated identity RECID.
-  **    4. Return a postive integer value of FILEID if the data is loaded successfully, or -1 if the file is not found.
+  **    4. Return a positive integer value of FILEID if the data is loaded successfully, or -1 if the file is not found.
   **
   **
   ** IN
   **   p_filename       - filename including extension
   ** RETURN
-  **   INTEGER  Number of records loaded
+  **   INTEGER  Positive FILEID, or -1 if the file is not found.
   ** EXCEPTIONS
-  **   e_file_not_found      - Specified file not found, no data loaded.
+  **   Empty file or unexpected read/insert/close error is raised to the caller.
+  **   Caller must roll back any partially loaded staging data.
   */
   FUNCTION load_csv(
     p_filename IN VARCHAR2
@@ -88,7 +90,7 @@ CREATE OR REPLACE PACKAGE util_file AS
   ** IN
   **   p_fileid        - File identifier of CSV file
   ** RETURN
-  **   NUMBER   Count of rows deleted
+  **   NUMBER   Count of rows deleted, or -1 on failure.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -109,16 +111,19 @@ CREATE OR REPLACE PACKAGE util_file AS
   **   dest_location        - Destination directory e.g. 'DATA_IN_PROCESSED'
   **   dest_filename        - Destination filename (new name of file)
   **   overwrite            - TRUE if you want to overwrite existing file.
-  **                          If FALSE and named file exists and error occurs.
+  **                          If FALSE and destination exists, an error occurs.
+  **   p_raise_on_error    - TRUE to propagate a rename error after logging.
+  **                          Default FALSE retains the original log-only behaviour.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   UTL_FILE errors are raised when p_raise_on_error is TRUE.
   */
   PROCEDURE rename_file(
     src_location   IN VARCHAR2,
     src_filename   IN VARCHAR2,
     dest_location  IN VARCHAR2,
     dest_filename  IN VARCHAR2,
-    overwrite      IN BOOLEAN DEFAULT FALSE);
+    overwrite      IN BOOLEAN DEFAULT FALSE,
+    p_raise_on_error IN BOOLEAN DEFAULT FALSE);
 
 END util_file;
 /

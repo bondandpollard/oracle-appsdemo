@@ -32,8 +32,8 @@
  ************************************************************
 */
 
-  DEFINE v_app_root = "D:\\DEMO\\ORACLE-APPSDEMO-MAIN"
-  
+  --DEFINE v_app_root = "D:\\DEMO\\ORACLE-APPSDEMO-MAIN"
+  DEFINE v_app_root = "D:\\users\\ianbo\\Documents\\Business\\Bond-and-Pollard\\Admin\\IT\\source-repository\\oracle-appsdemo"
   @'&v_app_root\\config\\set_env'
   
   @'&v_app_home\\install\\compile_packages' "&v_dbservice" "&v_dbconnect" "&v_app_owner" "&v_pwd" "&v_app_home" "&v_connect_user" "&v_connect_pwd"

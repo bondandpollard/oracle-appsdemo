@@ -26,24 +26,36 @@
 ** 21/07/2022   Ian Bond      Created
 ** 24/05/2026   Ian Bond      Issue explicit commit if import.ord_imp returns with no errors. Do not rely on EXITCOMMIT 
 **                            parameter in SQL*PLUS being set to ON.
+** 28/11/2026   Ian Bond      Explicitly finalise all transactions and return import status.
 */
 
 SET SERVEROUTPUT ON
-DECLARE 
+WHENEVER OSERROR EXIT FAILURE ROLLBACK
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+VARIABLE import_status NUMBER
+DECLARE
   v_filename VARCHAR2(100) := '&1';
   v_result BOOLEAN;
 BEGIN
+  :import_status := 1;
   util_admin.log_message('Order Data Import from file: '||v_filename);
   v_result := import.ord_imp(v_filename);
   IF v_result THEN
+    COMMIT;  /* Commit new order data before reporting success. */
+    :import_status := 0;
     util_admin.log_message('Success!');
-    COMMIT;  /* No errors, so explicitly commit new order data to database */
   ELSE
-    raise_application_error (-20099,'Order import failed. View errors in IMPORTERROR for file '||v_filename);
+    /* ORD_IMP has rejected the data or rolled back its failed changes. */
+    util_admin.log_message('Order import failed. View errors in IMPORTERROR for file '||v_filename,
+                           NULL,'IMPORT_ORDER.SQL','B','E');
+    COMMIT;  /* Retain diagnostics and staging cleanup. */
   END IF;
 EXCEPTION
   WHEN OTHERS THEN
-    util_admin.log_message('Error importing file ' || v_filename,SQLERRM,'IMPORT_ORDER.SQL','B','E');
+    ROLLBACK;  /* Do not commit unknown pending business changes. */
+    :import_status := 1;
+    util_admin.log_message('Unexpected error importing file '||v_filename,SQLERRM,'IMPORT_ORDER.SQL','B','E');
+    COMMIT;  /* Retain diagnostics written after rollback. */
 END;
 /
-EXIT
+EXIT :import_status ROLLBACK

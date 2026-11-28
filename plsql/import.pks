@@ -20,6 +20,10 @@ CREATE OR REPLACE PACKAGE import AS
   **                                      projects, grouped into header record followed by data.
   ** 24/03/2026       Ian Bond            Amend stats_imp to return table of project_id
   ** 25/05/2026       Ian Bond            Improve documentation in comments re commit.
+  ** 28/11/2026       Ian Bond            Check staging cleanup and archive movement; validate order quantity.
+  **                                      Clarify file recovery and transaction outcomes.
+  ** 28/11/2026       Ian Bond            Reject demo files with no data and statistics projects without data;
+  **                                      correct statistics project error key extraction.
   */
   
 
@@ -50,7 +54,7 @@ CREATE OR REPLACE PACKAGE import AS
   PRAGMA EXCEPTION_INIT (e_ordid_value_error,-20003);
   
   e_null_field EXCEPTION;
-  PRAGMA EXCEPTION_INIT (e_ordid_value_error,-20004);
+  PRAGMA EXCEPTION_INIT (e_null_field,-20004);
   
   
   /*
@@ -69,7 +73,7 @@ CREATE OR REPLACE PACKAGE import AS
   ** User Guide:
   ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
   ** 2. Run import_demo in the com APP_HOME/com directory.
-  ** 3. Check the CSV file has been processed, it will be in either DATA_IN/PROCESSED or DATA_IN/ERROR
+  ** 3. Check DATA_IN/PROCESSED or DATA_IN/ERROR. A file left in DATA_IN requires investigation.
   ** 4. Run SQL report import_errors to check the import error log.
   ** 5. If the CSV data was processed OK, the data will be in the tables as described below.
   **
@@ -97,7 +101,7 @@ CREATE OR REPLACE PACKAGE import AS
   **  5.6. If an error occurs during this process:
   **  5.6.1. Rollback data to savepoint before data was loaded into staging table.
   **  5.6.2. Log error in APPLOG, IMPORTERROR.
-  **  5.6.3. Move the CSV file to the error directory.
+  **  5.6.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
   **  5.6.4. Return with status FALSE (failed).
   **
   **
@@ -118,7 +122,8 @@ CREATE OR REPLACE PACKAGE import AS
   **      An error is logged in APPLOG.
   **      Control returns to the caller with a value FALSE (failed).
   **  The calling application:
-  **    Issues a COMMIT 
+  **    Explicitly commits success or retained diagnostics after a handled failure.
+  **    Rolls back unhandled failures before recording diagnostics.
   **    Reports the status of the import process
   **
   ** CSV FILE
@@ -151,7 +156,7 @@ CREATE OR REPLACE PACKAGE import AS
   ** User Guide:
   ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
   ** 2. Run import_order in the com APP_HOME/com directory.
-  ** 3. Check the CSV file has been processed, it will be in either DATA_IN/PROCESSED or DATA_IN/ERROR
+  ** 3. Check DATA_IN/PROCESSED or DATA_IN/ERROR. A file left in DATA_IN requires investigation.
   ** 4. Run SQL report import_errors to check the import error log.
   ** 5. If the CSV data was processed OK, the data will be in the tables as described below.
   **
@@ -181,7 +186,7 @@ CREATE OR REPLACE PACKAGE import AS
   **  5.6. If an error occurs during this process:
   **  5.6.1. Rollback data to savepoint before data was loaded into staging table.
   **  5.6.2. Log error in APPLOG, IMPORTERROR.
-  **  5.6.3. Move the CSV file to the error directory.
+  **  5.6.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
   **  5.6.4. Return with status FALSE (failed).
   **
   ** Commit - Transaction Processing:
@@ -201,7 +206,8 @@ CREATE OR REPLACE PACKAGE import AS
   **      An error is logged in APPLOG.
   **      Control returns to the caller with a value FALSE (failed).
   **  The calling application:
-  **    Issues a COMMIT 
+  **    Explicitly commits success or retained diagnostics after a handled failure.
+  **    Rolls back unhandled failures before recording diagnostics.
   **    Reports the status of the import process
   **
   ** CSV FILE
@@ -221,7 +227,8 @@ CREATE OR REPLACE PACKAGE import AS
   ** Input data: IMPORTCSV 
   **  The IMPORTCSV table may contain data for 1 or more orders,each with 1 or more
   **  associated items.
-  **  The ORD header data is duplicated for each item
+  **  The ORD header data is duplicated for each item. Lines for an order must be contiguous
+  **  and their header values must agree.
   **  Each order in the import file is uniquely identified by the first field
   **  "Order Ref". 
   **
@@ -260,7 +267,7 @@ CREATE OR REPLACE PACKAGE import AS
   ** User Guide:
   ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
   ** 2. Run import_stats in the com APP_HOME/com directory.
-  ** 3. Check the CSV file has been processed, it will be in either DATA_IN/PROCESSED or DATA_IN/ERROR
+  ** 3. Check DATA_IN/PROCESSED or DATA_IN/ERROR. A file left in DATA_IN requires investigation.
   ** 4. Run SQL report import_errors to check the import error log.
   ** 5. If the CSV data was processed OK, the data will be in the tables as described below.
   **
@@ -290,7 +297,7 @@ CREATE OR REPLACE PACKAGE import AS
   **  5.6. If an error occurs during this process:
   **  5.6.1. Rollback data to savepoint before data was loaded into staging table.
   **  5.6.2. Log error in APPLOG, IMPORTERROR.
-  **  5.6.3. Move the CSV file to the error directory.
+  **  5.6.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
   **  5.6.4. Return with status FALSE (failed).
   **
   ** Commit - Transaction Processing:
@@ -310,7 +317,8 @@ CREATE OR REPLACE PACKAGE import AS
   **      An error is logged in APPLOG.
   **      Control returns to the caller with a value FALSE (failed).
   **  The calling application:
-  **    Issues a COMMIT 
+  **    Explicitly commits success or retained diagnostics after a handled failure.
+  **    Rolls back unhandled failures before recording diagnostics.
   **    Reports the status of the import process
   **
   ** CSV file

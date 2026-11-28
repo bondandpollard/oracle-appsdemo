@@ -1,0 +1,130 @@
+APPSDEMO - targeted import reliability patch
+28 November 2026
+
+SCOPE
+Ten replacement source files (all three imports). No database table changes, additional queues or
+new recovery infrastructure. The existing directory-based recovery and caller
+transaction boundary are retained. This is a candidate patch, not an Oracle-
+tested release. Apply only to a disposable/test APPSDEMO installation first.
+
+INSTALLATION
+1. Commit or back up the existing sources. Create a Git test branch if needed.
+2. Extract com/, sql/ and plsql/ into the APPSDEMO repository root. Ensure the
+   same files reach the actual APP_HOME used by the test installation.
+3. Using SQL Developer, unlock the owning schema by your existing procedure and
+   connect as APPSDEMO (not SYS or DEMO_CONNECT). Open each source and Run Script
+   (F5) in the following order; check compilation errors after each:
+      plsql/util_file.pks
+      plsql/util_file.pkb
+      plsql/import.pks
+      plsql/import.pkb
+   If using SQL*Plus from the repository root, use @plsql/<filename> and then
+   SHOW ERRORS PACKAGE UTIL_FILE / SHOW ERRORS PACKAGE BODY UTIL_FILE (and the
+   corresponding IMPORT commands), one command per line.
+4. Check dependent objects, recompiling invalid ones as required. As APPSDEMO:
+      SELECT object_name, object_type, status FROM user_objects
+      WHERE status = 'INVALID' ORDER BY object_name, object_type;
+      SELECT name, type, line, position, text FROM user_errors
+      WHERE name IN ('IMPORT','UTIL_FILE') ORDER BY name, type, sequence;
+5. Restore the owning schema's security settings. Run the import with the
+   restricted DEMO_CONNECT account using the existing APPSDEMO command prompt.
+
+EXPECTED BEHAVIOUR
+- Copy failure: RECEIVED source retained; a partial DATA_IN copy may need
+  manual removal after verifying the source. No SQL*Plus call for that file.
+- Existing working or archive filename: no overwrite or import; source retained.
+- Successful copy: remove RECEIVED copy before invoking SQL*Plus. If deletion
+  fails, leave both copies and do not start the import. This ordering prevents
+  an automatic retry of an already-started import after an interruption.
+- Successful import: processed archive created, business data committed,
+  exit status 0. Any failed file makes the overall batch exit status 1.
+- Validation rejection: no new ORD/ITEM rows, diagnostics committed, file moved
+  to error if possible, nonzero exit status. If error movement fails, the file
+  remains in DATA_IN and the rename failure is logged.
+- Unexpected load or archive failure: package rolls back to before_load_csv,
+  records diagnostics and attempts the move to error. If it cannot move the
+  file, the working copy remains in DATA_IN for manual investigation.
+- An exception escaping ORD_IMP: SQL caller rolls back, records diagnostics,
+  commits those diagnostics and returns nonzero. Fatal SQL/OS errors that reach
+  SQL*Plus also produce a failure exit with rollback.
+
+ACCEPTANCE TESTS (use test data, unique filenames and fresh order references)
+A. Import a valid file. Confirm ORD/ITEM rows and values, no staging rows for
+   that file, archive present, no RECEIVED/working copy, ERRORLEVEL 0.
+B. Import a file containing several invalid fields. Confirm all detected
+   errors, no new ORD/ITEM rows, no staging rows, error file, ERRORLEVEL 1.
+   Correct it, remove the rejected file from the error directory into RECEIVED
+   (or use a new unique filename), and verify successful resubmission and
+   cleanup of old errors for successfully imported order references.
+C. Use an empty file and a header-only sales order file. Confirm rejection,
+   no new ORD/ITEM rows and no false success. Test NULL, zero, negative,
+   fractional and >99999999 quantities; also test valid boundary quantities
+   where the test schema's column sizes and price totals permit them.
+D. On the disposable installation only, arrange an inaccessible DATA_IN
+   destination. Confirm copy fails and the original remains in RECEIVED.
+E. Place a same-named working file in DATA_IN before the batch run. Confirm
+   it is not overwritten and the RECEIVED file remains. Repeat for each archive.
+F. On a disposable installation use an invalid database connection, then
+   restore configuration. Confirm the copied file remains in DATA_IN, no new
+   orders, and nonzero exit status. Verify contents, logs and database before
+   moving the unprocessed file back to RECEIVED.
+G. Cause an Oracle read/insert failure during LOAD_CSV (e.g. a data record
+   exceeding the staging column size, subject to the configured line limit).
+   Confirm no false success, rollback of staged rows and no new orders.
+H. Prevent file movement to processed, then restore permissions. Confirm no
+   new committed orders, nonzero status, and file in error or DATA_IN. Also
+   test failed movement to error on a validation failure; confirm the file
+   remains in DATA_IN and validation errors are retained.
+I. Test a batch containing one valid and one invalid file. Each file is its
+   own transaction. Confirm valid orders committed, invalid orders rejected,
+   and the aggregate batch exit status is nonzero. Run ECHO %ERRORLEVEL%
+   immediately after import_order returns to the command prompt.
+J. Test DEMO*.CSV and STATS*.CSV using the same copy, collision, connection,
+   validation, staging and file movement failure scenarios. Verify DEMO and
+   STATS_PROJECT/STATS_DATA instead of ORD/ITEM. Demo header-only files must
+   fail. Test stats files containing body rows before a PROJECT header, no
+   PROJECT header, or a project without observations (including the last
+   project). Reject the entire malformed file; no new projects committed.
+   Verify previous stats validation errors keyed by project description.
+K. Import a valid multi-project statistics file. Verify all projects/data,
+   archive, APPLOG mapping of filename to project IDs, all expected output
+   CSV files and status 0. Use an invalid numeric field and verify complete
+   rejection, retained diagnostics and failure status.
+L. On a test installation, make the output directory unavailable after
+   confirming the input/processed directories work. Import valid stats data.
+   Verify project data remains committed, input is archived, and output
+   failure is reported with project ID/stage. The SQL*Plus script returns 2
+   for a handled post-commit output failure; the batch returns aggregate 1.
+   Restore output access and use existing project IDs to run
+   STATS.GET_STATS_PROJECT and EXPORT.PROJECT_STATS (do not re-import).
+   Check any outputs already generated before rerunning. Verify logs.
+
+REMAINING LIMITATIONS / DEFERRED WORK
+- Run one import at a time; source files must be fully delivered before they
+  appear in RECEIVED. Filename collision checks are not concurrency locks.
+- Oracle transactions cannot roll back filesystem operations. A file may
+  have reached processed before a commit failure or interruption. Verify ORD,
+  ITEM (or DEMO / STATS_PROJECT / STATS_DATA as applicable), IMPORTCSV,
+  IMPORTERROR and APPLOG before resubmitting any such file.
+- If the process stops during the initial copy, a partial working copy may
+  exist; retain the RECEIVED source and verify it before recovery. A disk
+  failure or corruption still requires backups. COPY /V is not a checksum.
+- Existing ORDERRP zero-price policy, grouping/header consistency rules and
+  other validation/reporting behaviour are unchanged. Order lines must be
+  contiguous and order header values consistent. Do not use real credentials
+  in published examples; existing SQL*Plus substitution assumes trusted,
+  conventional filenames (no quotes or substitution/shell metacharacters).
+- Statistics import commits project data before calculating/exporting results,
+  as in the original design. A handled post-commit failure returns status 2
+  from the SQL script (batch aggregate status 1). Unexpected connection loss
+  may not return 2. Check archived input and committed projects before retry.
+  APPLOG maps input filenames to project IDs, subject to successful logging.
+  Export is not atomic across projects; output files already written persist.
+- Review other callers of LOAD_CSV: it now propagates unexpected errors
+  instead of returning 0; its documented missing-file return -1 is retained.
+  RENAME_FILE defaults to its original log-only behaviour, with an optional
+  strict parameter used by all three supplied import functions on success.
+- Once tested, update Blog 5, Read Me, the technical specification and user
+  guide together. Update Blog 12 statistics workflow when reached; review
+  other affected callers and documentation.
+  Do not publish the revised documentation as verified until tests pass.
