@@ -30,6 +30,9 @@ CREATE OR REPLACE PACKAGE BODY search AS
     e_null_list EXCEPTION;
     e_null_value EXCEPTION;
   BEGIN
+    IF p_key IS NULL THEN
+      RAISE e_invalid_data;
+    END IF;
    
     IF p_list IS NULL THEN
       RAISE e_null_list;
@@ -51,8 +54,8 @@ CREATE OR REPLACE PACKAGE BODY search AS
     
     v_lower_bound := 1;
     
-    -- Set upper bound to search to last non null number is list
-    v_upper_bound := v_list_array.LAST;
+    -- Set upper bound to the last position in the sorted array.
+    v_upper_bound := v_list_array.COUNT;
   
     IF v_debug_mode <> 'X' THEN 
       -- Display contents of sorted list
@@ -89,7 +92,7 @@ CREATE OR REPLACE PACKAGE BODY search AS
     END LOOP;
     
     IF NOT found THEN
-      -- Key not found in list. Final upper bound position is the insertion point if you wanted to add the value to the list. All items at and
+      -- Key not found in list. Final upper bound plus one is the insertion point if you wanted to add the value to the list. All items at and
       -- above insertion point must first be moved 1 position forward.
 
       v_debug_msg :=  'New value to insert='              || to_char(p_key)         || 
@@ -103,6 +106,9 @@ CREATE OR REPLACE PACKAGE BODY search AS
     RETURN v_position;
     
   EXCEPTION
+    WHEN e_invalid_data THEN
+      util_admin.log_message('Target must not be NULL.', sqlerrm, 'SEARCH.BINARY_CHOP_SEARCH', 'S', gc_error);
+      RETURN NULL;
     WHEN e_null_list THEN 
       util_admin.log_message('Invalid data, input string must not be null.', sqlerrm, v_debug_module, 'S', gc_error);
       RETURN NULL;
@@ -115,20 +121,23 @@ CREATE OR REPLACE PACKAGE BODY search AS
   END binary_chop_search;
   
   
- FUNCTION binary_search_array(
+  FUNCTION binary_search_array(
     p_target   IN NUMBER,
     p_array    IN plsql_types.t_number_array
   ) RETURN NUMBER
   IS 
     l PLS_INTEGER; -- Left bound of array to search
     r PLS_INTEGER; -- Right bound of array to search
-    n PLS_INTEGER; -- For VARRAY count = last element of array
+    n PLS_INTEGER; -- Number of array elements
     t NUMBER;      -- Search target value
     m PLS_INTEGER; -- Mid position of range [l,r]
     p PLS_INTEGER; -- Position of target
     e_null_value EXCEPTION;
     e_unsorted_array EXCEPTION;
   BEGIN
+    IF p_target IS NULL THEN
+      RAISE e_invalid_data;
+    END IF;
   
     IF util_numeric.array_contains_null(p_array) THEN 
       RAISE e_null_value;
@@ -139,7 +148,7 @@ CREATE OR REPLACE PACKAGE BODY search AS
     END IF;
     
     t := p_target;
-    n := p_array.LAST;
+    n := p_array.COUNT;
     l := 1;
     r := n;
     p := 0;
@@ -158,6 +167,9 @@ CREATE OR REPLACE PACKAGE BODY search AS
     END LOOP;
     RETURN p;
   EXCEPTION
+    WHEN e_invalid_data THEN
+      util_admin.log_message('Target must not be NULL.', sqlerrm, 'SEARCH.BINARY_SEARCH_ARRAY', 'S', gc_error);
+      RETURN NULL;
     WHEN e_null_value THEN 
       util_admin.log_message('Array must not contain null values.', sqlerrm, 'SEARCH.BINARY_SEARCH_ARRAY', 'S', gc_error);
       RETURN NULL;
@@ -187,34 +199,13 @@ CREATE OR REPLACE PACKAGE BODY search AS
     p_target   IN NUMBER,
     p_array    IN plsql_types.t_number_array
   ) RETURN NUMBER
-  IS 
-    p NUMBER :=0;
-    r NUMBER :=0;
-    e_null_value EXCEPTION;
-    e_unsorted_array EXCEPTION;
+  IS
+    p NUMBER;
   BEGIN
-    IF util_numeric.array_contains_null(p_array) THEN 
-      RAISE e_null_value;
-    END IF;
-    
-    IF NOT util_numeric.is_sorted_array(p_array) THEN 
-      RAISE e_unsorted_array;
-    END IF;
-    
-    -- Position of target value in array (not exact match, so if value not found gives position it should be in list
+    -- Leftmost non-exact search returns the lower boundary (or n + 1).
     p := search.binary_search_leftmost_array(p_target, p_array, FALSE);
-    -- Rank is number of elements in array less than target value.
-    IF p > 0 THEN
-      r := p-1; --Rank is target found in array (otherwise it is 0)
-    END IF;
-    RETURN r;  
+    RETURN p - 1; -- Count strictly smaller elements; NULL propagates.
   EXCEPTION
-    WHEN e_null_value THEN 
-      util_admin.log_message('Array must not contain null values.', sqlerrm, 'SEARCH.BINARY_RANK_ARRAY', 'S', gc_error);
-      RETURN NULL;
-    WHEN e_unsorted_array THEN 
-      util_admin.log_message('Array must be pre-sorted into ascending sequence.', sqlerrm, 'SEARCH.BINARY_RANK_ARRAY', 'S', gc_error);
-      RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, 'SEARCH.BINARY_RANK_ARRAY', 'S', gc_error);
       RETURN NULL;
@@ -225,10 +216,8 @@ CREATE OR REPLACE PACKAGE BODY search AS
     p_list     IN VARCHAR2
   ) RETURN NUMBER
   IS
-    p NUMBER :=0;
-    r NUMBER :=0;
   BEGIN
-    -- Position of target value in array (not exact match, so if value not found gives position it should be in list
+    -- Convert the list and return the number of strictly smaller elements.
     RETURN search.binary_rank_array(p_target, util_numeric.list_to_array(p_list));
   EXCEPTION
     WHEN OTHERS THEN
@@ -244,7 +233,7 @@ CREATE OR REPLACE PACKAGE BODY search AS
   IS 
     l PLS_INTEGER; -- Left bound of array to search
     r PLS_INTEGER; -- Right bound of array to search
-    n PLS_INTEGER; -- For VARRAY count = last element of array
+    n PLS_INTEGER; -- Number of array elements
     t NUMBER;      -- Search target value
     m PLS_INTEGER; -- Mid position of range [l,r]
     p PLS_INTEGER; -- Position of target
@@ -254,6 +243,9 @@ CREATE OR REPLACE PACKAGE BODY search AS
     e_null_value EXCEPTION;
     e_unsorted_array EXCEPTION;
   BEGIN
+    IF p_target IS NULL OR p_exact_match IS NULL THEN
+      RAISE e_invalid_data;
+    END IF;
     IF util_numeric.array_contains_null(p_array) THEN 
       RAISE e_null_value;
     END IF;
@@ -263,12 +255,12 @@ CREATE OR REPLACE PACKAGE BODY search AS
     END IF;
     
     t := p_target;
-    n := p_array.LAST;
+    n := p_array.COUNT;
     l := 1;
-    r := n;
+    r := n + 1; -- One-past-end boundary; never dereferenced.
     p := 0;
 
-    -- Find position of target t in array
+    -- Find first position whose value is >= target, or n + 1.
     WHILE l < r LOOP
       m := l + floor((r -l) / 2);
       IF p_array(m) < t THEN 
@@ -285,24 +277,18 @@ CREATE OR REPLACE PACKAGE BODY search AS
                    ' m=' || to_char(m);   
     util_admin.log_message(v_debug_msg, sqlerrm, v_debug_module, v_debug_mode, gc_info);
 
-    IF p_array(l) = t THEN
-      -- Target found at last left boundary searched, so return value will be its position
-      p := l;
-    ELSIF NOT p_exact_match THEN
-      -- Target not found, exact match not required, determine position to insert missing value
-      IF t < p_array(r) THEN
-        -- Target value smaller than last right value searched so it belongs at that position
-        p := r;
-      ELSE 
-        -- Target value greater than highest value at right bound, so belongs after it
-        p := n+1;
-      END IF;
-    ELSE 
-      -- Target not found and exact match required so return 0 (not found)
-      p := 0;
+    IF l <= n AND p_array(l) = t THEN
+      p := l; -- Leftmost matching value.
+    ELSIF p_exact_match THEN
+      p := 0; -- No exact match.
+    ELSE
+      p := l; -- Insertion position, including n + 1.
     END IF;
     RETURN p;
   EXCEPTION
+    WHEN e_invalid_data THEN
+      util_admin.log_message('Target and exact-match flag must not be NULL.', sqlerrm, 'SEARCH.BINARY_SEARCH_LEFTMOST_ARRAY', 'S', gc_error);
+      RETURN NULL;
     WHEN e_null_value THEN 
       util_admin.log_message('Array must not contain null values.', sqlerrm, v_debug_module, 'S', gc_error);
       RETURN NULL;
@@ -339,7 +325,7 @@ CREATE OR REPLACE PACKAGE BODY search AS
   IS 
     l PLS_INTEGER; -- Left bound of array to search
     r PLS_INTEGER; -- Right bound of array to search
-    n PLS_INTEGER; -- For VARRAY count = last element of array
+    n PLS_INTEGER; -- Number of array elements
     t NUMBER;      -- Search target value
     m PLS_INTEGER; -- Mid position of range [l,r]
     p PLS_INTEGER; -- Position of target
@@ -349,6 +335,9 @@ CREATE OR REPLACE PACKAGE BODY search AS
     e_null_value EXCEPTION;
     e_unsorted_array EXCEPTION;
   BEGIN
+    IF p_target IS NULL OR p_exact_match IS NULL THEN
+      RAISE e_invalid_data;
+    END IF;
     IF util_numeric.array_contains_null(p_array) THEN 
       RAISE e_null_value;
     END IF;
@@ -358,12 +347,12 @@ CREATE OR REPLACE PACKAGE BODY search AS
     END IF;
     
     t := p_target;
-    n := p_array.LAST;
+    n := p_array.COUNT;
     l := 1;
-    r := n;
+    r := n + 1; -- One-past-end boundary; never dereferenced.
     p := 0;
                             
-    -- Find position of target t in array
+    -- Find first position whose value is > target, or n + 1.
     WHILE l < r LOOP
       m := l + floor((r -l) / 2);
       v_debug_msg := 'In WHILE loop. m=' || to_char(m) || ' l=' || to_char(l) || ' r=' || to_char(r);
@@ -385,19 +374,18 @@ CREATE OR REPLACE PACKAGE BODY search AS
                    ' m=' || to_char(m);    
     util_admin.log_message(v_debug_msg, sqlerrm, v_debug_module, v_debug_mode, gc_info);
     
-    IF n > 0 AND p_array(n) = p_target THEN 
-      p := n; -- target found at last position of array
-    ELSIF l > 1 AND p_array(l-1) = p_target THEN 
-      p := l - 1; --target found at 1 position before last left bound searched is the rightmost target
-    ELSE 
-      IF p_exact_match THEN 
-        p := 0; -- target not found, exact match required
-      ELSE 
-        p := l; -- insertion point for missing value is at last leftmost bound searched
-      END IF;
+    IF l > 1 AND p_array(l-1) = t THEN
+      p := l - 1; -- Rightmost matching value, including the last element.
+    ELSIF p_exact_match THEN
+      p := 0; -- No exact match.
+    ELSE
+      p := l; -- Insertion position, including n + 1.
     END IF;
     RETURN p;
   EXCEPTION
+    WHEN e_invalid_data THEN
+      util_admin.log_message('Target and exact-match flag must not be NULL.', sqlerrm, 'SEARCH.BINARY_SEARCH_RIGHTMOST_ARRAY', 'S', gc_error);
+      RETURN NULL;
     WHEN e_null_value THEN 
       util_admin.log_message('Array must not contain null values.', sqlerrm, v_debug_module, 'S', gc_error);
       RETURN NULL;
@@ -431,25 +419,10 @@ CREATE OR REPLACE PACKAGE BODY search AS
     p_array    IN plsql_types.t_number_array
   ) RETURN NUMBER
   IS
-    e_null_value EXCEPTION;
-    e_unsorted_array EXCEPTION;
   BEGIN
-    IF util_numeric.array_contains_null(p_array) THEN 
-      RAISE e_null_value;
-    END IF;
-    
-    IF NOT util_numeric.is_sorted_array(p_array) THEN 
-      RAISE e_unsorted_array;
-    END IF;
-    
+    -- The rank is also the position of the last strictly smaller value.
     RETURN search.binary_rank_array(p_target, p_array);
   EXCEPTION
-    WHEN e_null_value THEN 
-      util_admin.log_message('Array must not contain null values.', sqlerrm, 'SEARCH.BINARY_SEARCH_PREDECESSOR_ARRAY', 'S', gc_error);
-      RETURN NULL;
-    WHEN e_unsorted_array THEN 
-      util_admin.log_message('Array must be pre-sorted into ascending sequence.', sqlerrm, 'SEARCH.BINARY_SEARCH_PREDECESSOR_ARRAY', 'S', gc_error);
-      RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, 'SEARCH.BINARY_SEARCH_PREDECESSOR_ARRAY', 'S', gc_error);
       RETURN NULL;
@@ -473,44 +446,23 @@ CREATE OR REPLACE PACKAGE BODY search AS
     p_array    IN plsql_types.t_number_array
   ) RETURN NUMBER
   IS
-    v_position NUMBER;
-    v_result NUMBER;
-    v_found BOOLEAN := FALSE;
-    v_count NUMBER;
-    e_null_value EXCEPTION;
-    e_unsorted_array EXCEPTION;
+    p NUMBER;
+    n PLS_INTEGER;
   BEGIN
-    IF util_numeric.array_contains_null(p_array) THEN 
-      RAISE e_null_value;
+    -- Non-exact rightmost search returns a match or an insertion position.
+    p := search.binary_search_rightmost_array(p_target, p_array, FALSE);
+    IF p IS NULL THEN
+      RETURN NULL; -- Invalid input or failed boundary search.
     END IF;
-    IF NOT util_numeric.is_sorted_array(p_array) THEN 
-      RAISE e_unsorted_array;
+    n := p_array.COUNT;
+    IF p <= n AND p_array(p) = p_target THEN
+      p := p + 1; -- Skip the rightmost equal value.
     END IF;
-    v_count := p_array.COUNT;
-    -- Determine if target exists in p_list
-    v_position := search.binary_search_rightmost_array(p_target, p_array, TRUE);
-    IF v_position > 0 THEN
-      v_found := TRUE;
+    IF p > n THEN
+      RETURN 0; -- No strictly greater value.
     END IF;
-    v_result := search.binary_search_rightmost_array(p_target, p_array, FALSE);
-    IF v_result >= 1 AND v_found AND v_result < v_count THEN 
-      -- Target found in list, not last value, so successer is next position
-      v_result := v_result +1;
-    ELSIF (v_result >= v_count AND v_found) THEN 
-      -- Target found and is highest value in list so no successor
-      v_result := 0;
-    ELSIF (NOT v_found AND v_result > v_count) THEN 
-      -- Target not found and higher than end value
-      v_result := 0;
-    END IF;
-    RETURN v_result;
+    RETURN p;
   EXCEPTION
-    WHEN e_null_value THEN 
-      util_admin.log_message('Array must not contain null values.', sqlerrm, 'SEARCH.BINARY_SEARCH_SUCCESSOR_ARRAY', 'S', gc_error);
-      RETURN NULL;
-    WHEN e_unsorted_array THEN 
-      util_admin.log_message('Array must be pre-sorted into ascending sequence.', sqlerrm, 'SEARCH.BINARY_SEARCH_SUCCESSOR_ARRAY', 'S', gc_error);
-      RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, 'SEARCH.BINARY_SEARCH_SUCCESSOR_ARRAY', 'S', gc_error);
       RETURN NULL;
@@ -535,62 +487,24 @@ CREATE OR REPLACE PACKAGE BODY search AS
   ) RETURN NUMBER
   IS
     v_predecessor_pos NUMBER;
-    v_predecessor_value NUMBER;
-    v_predecessor_diff NUMBER;
     v_successor_pos NUMBER;
-    v_successor_value NUMBER;
-    v_successor_diff NUMBER;
-    v_target_pos NUMBER;
-    v_count NUMBER;
-    v_result NUMBER;
-    v_debug_module applog.program_name%TYPE := 'SEARCH.BINARY_SEARCH_NEAREST_ARRAY';
-    v_debug_msg applog.message%TYPE;
-    v_debug_mode VARCHAR2(1) := 'X';
-    e_null_value EXCEPTION;
-    e_unsorted_array EXCEPTION;
   BEGIN
-    IF util_numeric.array_contains_null(p_array) THEN 
-      RAISE e_null_value;
-    END IF;
-    IF NOT util_numeric.is_sorted_array(p_array) THEN 
-      RAISE e_unsorted_array;
-    END IF;
-    v_count := p_array.COUNT;
-    v_target_pos := search.binary_search_rightmost_array(p_target, p_array, TRUE);
     v_predecessor_pos := search.binary_search_predecessor_array(p_target, p_array);
-    IF v_predecessor_pos > 0 THEN 
-      v_predecessor_value := p_array(v_predecessor_pos);
-      v_predecessor_diff := p_target - v_predecessor_value;
-    END IF;
     v_successor_pos := search.binary_search_successor_array(p_target, p_array);
-    IF v_successor_pos > 0 THEN 
-      v_successor_value := p_array(v_successor_pos);
-      v_successor_diff := v_successor_value - p_target;
+    IF v_predecessor_pos IS NULL OR v_successor_pos IS NULL THEN
+      RETURN NULL;
+    ELSIF v_predecessor_pos = 0 THEN
+      RETURN v_successor_pos; -- Also zero when neither neighbour exists.
+    ELSIF v_successor_pos = 0 THEN
+      RETURN v_predecessor_pos;
+    ELSIF p_target - p_array(v_predecessor_pos) < p_array(v_successor_pos) - p_target THEN
+      RETURN v_predecessor_pos;
+    ELSE
+      RETURN v_successor_pos; -- Prefer the higher value on a tie.
     END IF;
-    IF (v_predecessor_pos > 0 AND v_predecessor_diff < v_successor_diff) OR v_target_pos >= v_count THEN 
-      v_result := v_predecessor_pos;
-    ELSIF v_predecessor_pos < v_count THEN
-      v_result := v_successor_pos;
-    ELSE 
-      v_result := v_predecessor_pos;
-    END IF;
-    v_debug_msg :='pre pos='    || to_char(v_predecessor_pos)   || 
-                  ' pre val='   || to_char(v_predecessor_value) || 
-                  ' pre diff='  || to_char(v_predecessor_diff)  ||
-                  ' suc pos='   || to_char(v_successor_pos)     || 
-                  ' suc val='   || to_char(v_successor_value)   ||
-                  ' suc diff='  || to_char(v_successor_diff);
-    util_admin.log_message(v_debug_msg, sqlerrm, v_debug_module, v_debug_mode, gc_info);
-    RETURN v_result;
   EXCEPTION
-    WHEN e_null_value THEN 
-      util_admin.log_message('Array must not contain null values.', sqlerrm, v_debug_module, 'S', gc_error);
-      RETURN NULL;
-    WHEN e_unsorted_array THEN 
-      util_admin.log_message('Array must be pre-sorted into ascending sequence.', sqlerrm, v_debug_module, 'S', gc_error);
-      RETURN NULL;
     WHEN OTHERS THEN
-      util_admin.log_message('Unexpected error.', sqlerrm, v_debug_module, 'S', gc_error);
+      util_admin.log_message('Unexpected error.', sqlerrm, 'SEARCH.BINARY_SEARCH_NEAREST_ARRAY', 'S', gc_error);
       RETURN NULL;
   END binary_search_nearest_array;
 
@@ -616,29 +530,23 @@ CREATE OR REPLACE PACKAGE BODY search AS
     p_array        IN plsql_types.t_number_array
   ) RETURN NUMBER
   IS
-    v_low_rank NUMBER;
-    v_hi_rank NUMBER;
-    v_result NUMBER;
-    e_null_value EXCEPTION;
-    e_unsorted_array EXCEPTION;
+    v_lower_bound NUMBER;
+    v_upper_bound NUMBER;
   BEGIN
-    IF util_numeric.array_contains_null(p_array) THEN 
-      RAISE e_null_value;
+    -- Inclusive range: first value >= lower limit, first value > upper limit.
+    v_lower_bound := search.binary_search_leftmost_array(p_range_from, p_array, FALSE);
+    v_upper_bound := search.binary_search_successor_array(p_range_to, p_array);
+    IF v_lower_bound IS NULL OR v_upper_bound IS NULL THEN
+      RETURN NULL;
     END IF;
-    IF NOT util_numeric.is_sorted_array(p_array) THEN 
-      RAISE e_unsorted_array;
+    IF p_range_from > p_range_to THEN
+      RETURN 0; -- Empty range.
     END IF;
-    v_low_rank := search.binary_rank_array(p_range_from, p_array);
-    v_hi_rank := search.binary_rank_array(p_range_to, p_array);
-    v_result := (v_hi_rank - v_low_rank) +1;
-    RETURN v_result;
+    IF v_upper_bound = 0 THEN
+      v_upper_bound := p_array.COUNT + 1;
+    END IF;
+    RETURN v_upper_bound - v_lower_bound;
   EXCEPTION
-    WHEN e_null_value THEN 
-      util_admin.log_message('Array must not contain null values.', sqlerrm, 'SEARCH.BINARY_SEARCH_RANGE_ARRAY', 'S', gc_error);
-      RETURN NULL;
-    WHEN e_unsorted_array THEN 
-      util_admin.log_message('Array must be pre-sorted into ascending sequence.', sqlerrm, 'SEARCH.BINARY_SEARCH_RANGE_ARRAY', 'S', gc_error);
-      RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, 'SEARCH.BINARY_SEARCH_RANGE_ARRAY', 'S', gc_error);
       RETURN NULL;
@@ -663,38 +571,25 @@ CREATE OR REPLACE PACKAGE BODY search AS
     p_array        IN plsql_types.t_number_array
   ) RETURN NUMBER
   IS
-    v_index INTEGER;
-    v_position INTEGER;
-    v_searching BOOLEAN;
-    v_found BOOLEAN;
-    v_debug_module applog.program_name%TYPE := 'SEARCH.SEARCH_UNSORTED_ARRAY';
-    v_debug_msg applog.message%TYPE;
-    v_debug_mode VARCHAR2(1) := 'X';
   BEGIN
-    v_searching := TRUE;
-    v_found := FALSE;
-    v_index := 1;
-    WHILE v_searching LOOP 
-      --util_admin.log_message('v_position='||to_char(v_index), sqlerrm, v_debug_module, v_debug_mode, gc_info);
-      IF p_target = p_array(v_index) THEN 
-        v_searching := FALSE;
-        v_found := TRUE;
-      ELSIF v_index = p_array.LAST THEN 
-        v_searching := FALSE;
-        v_found := FALSE;  
-      ELSE
-        v_index := v_index +1;
+    IF p_target IS NULL THEN
+      util_admin.log_message('Target must not be NULL.', NULL, 'SEARCH.SEARCH_UNSORTED_ARRAY', 'S', gc_error);
+      RETURN NULL;
+    END IF;
+    IF p_array IS NULL THEN
+      util_admin.log_message('Array must not be NULL.', NULL, 'SEARCH.SEARCH_UNSORTED_ARRAY', 'S', gc_error);
+      RETURN NULL;
+    END IF;
+    -- A linear search returns the first match and ignores NULL elements.
+    FOR i IN 1 .. p_array.COUNT LOOP
+      IF p_array(i) = p_target THEN
+        RETURN i;
       END IF;
     END LOOP;
-    IF v_found THEN 
-      v_position := v_index;
-    ELSE 
-      v_position := 0;
-    END IF;
-    RETURN v_position;
+    RETURN 0;
   EXCEPTION
     WHEN OTHERS THEN
-      util_admin.log_message('Unexpected error.', sqlerrm, v_debug_module, 'S', gc_error);
+      util_admin.log_message('Unexpected error.', sqlerrm, 'SEARCH.SEARCH_UNSORTED_ARRAY', 'S', gc_error);
       RETURN NULL;
   END search_unsorted_array;
   

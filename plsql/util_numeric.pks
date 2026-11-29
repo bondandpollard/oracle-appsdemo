@@ -85,6 +85,7 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** 13/05/2026       Ian Bond            Add function reverse_array, reverse_list - reverse the order of an array of numbers. NB: Does not sort array.
   ** 14/05/2026       Ian Bond            Move search and stats functions to separate packagees, and reference common types in plsql_types.pks.
   ** 17/05/2026       Ian Bond            Add Fibonacci function.
+  ** 29/11/2026       Ian Bond            Handle initialised empty arrays in array validation.
   */
  
   
@@ -552,7 +553,8 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** IN
   **   p_array                - Array of numbers to be checked.
   ** RETURN
-  **   BOOLEAN                - TRUE if NULL values found cotherwise FALSE.
+  **   BOOLEAN                - TRUE if NULL values found or array invalid; FALSE otherwise.
+  **                            Initialised empty arrays return FALSE.
   ** EXCEPTIONS
   **   e_null_array           - Array must not be null.
   */
@@ -571,7 +573,8 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   **   p_order                - Sort sequence: 'A' Ascending (default), 'D' Descending
   **
   ** RETURN
-  **   BOOLEAN                - TRUE if array is sorted, otherwise FALSE.
+  **   BOOLEAN                - TRUE if array is sorted (including initialised empty arrays);
+  **                            FALSE if unsorted or invalid.
   **
   ** EXCEPTIONS
   **   e_null_values          - p_array must not contain null values.

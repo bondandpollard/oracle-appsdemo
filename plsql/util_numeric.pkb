@@ -148,7 +148,7 @@ CREATE OR REPLACE PACKAGE BODY util_numeric AS
     IF p_array IS NULL THEN 
       RAISE e_null_array;
     END IF;
-    FOR m IN 1 .. p_array.LAST LOOP 
+    FOR m IN 1 .. p_array.COUNT LOOP 
       IF p_array(m) IS NULL THEN 
         v_result := TRUE;
         EXIT;
@@ -178,7 +178,7 @@ CREATE OR REPLACE PACKAGE BODY util_numeric AS
     IF util_numeric.array_contains_null(p_array) THEN 
       RAISE e_null_values;
     END IF;
-    FOR i in 1 .. p_array.LAST LOOP 
+    FOR i in 1 .. p_array.COUNT LOOP 
       IF i > 1 THEN 
         IF (v_order = 'A' AND p_array(i) < v_previous_value) OR 
            (v_order <> 'A' AND p_array(i) > v_previous_value) THEN 
