@@ -1,0 +1,25 @@
+"Project ID: ",82,"Name: ","Cheadle Hulme Sunshine Aug 24 - 30 2026"
+"KEY","FREQUENCY"
+7.4000000000,2
+7.9000000000,1
+8.0000000000,1
+8.5000000000,1
+9.0000000000,1
+9.2000000000,1
+"STATISTICS"
+"Sum",57.4000000000
+"N Total",7
+"Distinct N",6
+"Mean",8.2000000000
+"Median",8.0000000000
+"Mode 1",7.4000000000
+"Lowest",7.4000000000
+"Highest",9.2000000000
+"Range",1.8000000000
+"Variance Population",0.4485714286
+"Variance Sample",0.5233333333
+"Standard Deviation Population",0.6697547526
+"Standard Deviation Sample",0.7234178138
+"Interquartile Range",1.1000000000
+"Percentile Discrete ( 0.50)",8.0000000000
+"Percentile Continuous ( 0.50)",8.0000000000

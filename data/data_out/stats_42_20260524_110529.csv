@@ -1,0 +1,32 @@
+"Project ID: ",42,"Name: ","Milton Keynes Sunshine Jun 24 - 30 2026"
+"KEY","FREQUENCY"
+8.7000000000,1
+8.9000000000,1
+9.4000000000,1
+9.5000000000,1
+10.0000000000,1
+10.2000000000,1
+11.0000000000,1
+"STATISTICS"
+"Sum",67.7000000000
+"N Total",7
+"Distinct N",7
+"Mean",9.6714285714
+"Median",9.5000000000
+"Mode 1",8.7000000000
+"Mode 2",8.9000000000
+"Mode 3",9.4000000000
+"Mode 4",9.5000000000
+"Mode 5",10.0000000000
+"Mode 6",10.2000000000
+"Mode 7",11.0000000000
+"Lowest",8.7000000000
+"Highest",11.0000000000
+"Range",2.3000000000
+"Variance Population",0.5420408163
+"Variance Sample",0.6323809524
+"Standard Deviation Population",0.7362342130
+"Standard Deviation Sample",0.7952238379
+"Interquartile Range",0.9500000000
+"Percentile Discrete ( 0.50)",9.5000000000
+"Percentile Continuous ( 0.50)",9.5000000000

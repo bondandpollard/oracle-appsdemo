@@ -1,0 +1,25 @@
+"Name: ","Test"
+"KEY","FREQUENCY"
+1.0000000000,2
+2.0000000000,2
+3.0000000000,1
+4.0000000000,1
+5.0000000000,1
+"STATISTICS"
+"Sum",18.0000000000
+"N Total",7
+"Distinct N",5
+"Mean",2.5714285714
+"Median",2.0000000000
+"Mode 1",1.0000000000
+"Mode 2",2.0000000000
+"Lowest",1.0000000000
+"Highest",5.0000000000
+"Range",4.0000000000
+"Variance Population",1.9591836735
+"Variance Sample",2.2857142857
+"Standard Deviation Population",1.3997084244
+"Standard Deviation Sample",1.5118578920
+"Interquartile Range",2.0000000000
+"Percentile Discrete ( 2.00)",
+"Percentile Continuous ( 2.00)",

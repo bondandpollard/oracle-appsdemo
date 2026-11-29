@@ -1,0 +1,24 @@
+"Name: ","CSV test comma"
+"KEY","FREQUENCY"
+-1234.5000000000,1
+1504.0000000000,1
+2000.5000000000,1
+"STATISTICS"
+"Sum",2270.0000000000
+"N Total",3
+"Distinct N",3
+"Mean",756.6666666667
+"Median",1504.0000000000
+"Mode 1",-1234.5000000000
+"Mode 2",1504.0000000000
+"Mode 3",2000.5000000000
+"Lowest",-1234.5000000000
+"Highest",2000.5000000000
+"Range",3235.0000000000
+"Variance Population",2023457.7222222222
+"Variance Sample",3035186.5833333333
+"Standard Deviation Population",1422.4829426823
+"Standard Deviation Sample",1742.1786886922
+"Interquartile Range",1617.5000000000
+"Percentile Discrete (0.50)",1504.0000000000
+"Percentile Continuous (0.50)",1504.0000000000

@@ -1,0 +1,25 @@
+"Name: ","Ian Testing"
+"KEY","FREQUENCY"
+1.0000000000,3
+3.0000000000,1
+4.0000000000,1
+5.0000000000,1
+6.0000000000,1
+7.0000000000,1
+"STATISTICS"
+"Sum",28.0000000000
+"N Total",8
+"Distinct N",6
+"Mean",3.5000000000
+"Median",3.5000000000
+"Mode 1",1.0000000000
+"Lowest",1.0000000000
+"Highest",7.0000000000
+"Range",6.0000000000
+"Variance Population",5.0000000000
+"Variance Sample",5.7142857143
+"Standard Deviation Population",2.2360679775
+"Standard Deviation Sample",2.3904572187
+"Interquartile Range",4.2500000000
+"Percentile Discrete ( 0.44)",3.0000000000
+"Percentile Continuous ( 0.44)",3.0800000000
