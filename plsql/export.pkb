@@ -16,7 +16,9 @@ CREATE OR REPLACE PACKAGE BODY export AS
   )
   IS 
     l_rec plsql_constants.maxvarchar2_t;
-    c_format CONSTANT VARCHAR2(30) := '999,999,999,999,990.9999999999';
+    -- CSV numbers must not contain grouping separators.
+    c_format CONSTANT VARCHAR2(30) := 'FM999999999999990D0000000000';
+    c_nls CONSTANT VARCHAR2(40) := 'NLS_NUMERIC_CHARACTERS = ''.,''';
   BEGIN
    -- Frequency table headings
    l_rec := '"KEY","FREQUENCY"';
@@ -24,7 +26,7 @@ CREATE OR REPLACE PACKAGE BODY export AS
 
    -- Frequency table
     FOR i IN 1 .. p_stats_result.freq_tbl.COUNT LOOP 
-      l_rec := trim(to_char(p_stats_result.freq_tbl(i).key,c_format))
+      l_rec := to_char(p_stats_result.freq_tbl(i).key,c_format,c_nls)
               || gc_delim || to_char(p_stats_result.freq_tbl(i).frequency);
       utl_file.put_line(p_file_id,l_rec);
     END LOOP;
@@ -32,25 +34,25 @@ CREATE OR REPLACE PACKAGE BODY export AS
     -- Statistics
     l_rec := '"STATISTICS"';
     utl_file.put_line(p_file_id,l_rec);
-    utl_file.put_line(p_file_id,'"Sum"' || gc_delim || trim(to_char(p_stats_result.stats.sum_values,c_format)));
+    utl_file.put_line(p_file_id,'"Sum"' || gc_delim || to_char(p_stats_result.stats.sum_values,c_format,c_nls));
     utl_file.put_line(p_file_id,'"N Total"' || gc_delim || to_char(p_stats_result.stats.n_total));  
     utl_file.put_line(p_file_id,'"Distinct N"' || gc_delim || to_char(p_stats_result.stats.distinct_n));
-    utl_file.put_line(p_file_id,'"Mean"' || gc_delim || trim(to_char(p_stats_result.stats.mean,c_format)));
-    utl_file.put_line(p_file_id,'"Median"' || gc_delim || trim(to_char(p_stats_result.stats.median,c_format)));
+    utl_file.put_line(p_file_id,'"Mean"' || gc_delim || to_char(p_stats_result.stats.mean,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Median"' || gc_delim || to_char(p_stats_result.stats.median,c_format,c_nls));
     FOR i IN 1 .. p_stats_result.stats.mode_values.COUNT LOOP 
-      utl_file.put_line(p_file_id,'"Mode '  || to_char(i) || '"' || gc_delim || trim(to_char(p_stats_result.stats.mode_values(i),c_format)));
+      utl_file.put_line(p_file_id,'"Mode '  || to_char(i) || '"' || gc_delim || to_char(p_stats_result.stats.mode_values(i),c_format,c_nls));
     END LOOP;
-    utl_file.put_line(p_file_id,'"Lowest"' || gc_delim || trim(to_char(p_stats_result.stats.lowest,c_format)));
-    utl_file.put_line(p_file_id,'"Highest"' || gc_delim || trim(to_char(p_stats_result.stats.highest,c_format)));
-    utl_file.put_line(p_file_id,'"Range"' || gc_delim || trim(to_char(p_stats_result.stats.range,c_format)));          
-    utl_file.put_line(p_file_id,'"Variance Population"' || gc_delim || trim(to_char(p_stats_result.stats.variance_pop,c_format)));
-    utl_file.put_line(p_file_id,'"Variance Sample"' || gc_delim || trim(to_char(p_stats_result.stats.variance_samp,c_format)));
-    utl_file.put_line(p_file_id,'"Standard Deviation Population"' || gc_delim || trim(to_char(p_stats_result.stats.stddev_pop,c_format)));
-    utl_file.put_line(p_file_id,'"Standard Deviation Sample"' || gc_delim || trim(to_char(p_stats_result.stats.stddev_samp,c_format)));
-    utl_file.put_line(p_file_id,'"Interquartile Range"' || gc_delim || trim(to_char(p_stats_result.stats.iqr,c_format)));  
+    utl_file.put_line(p_file_id,'"Lowest"' || gc_delim || to_char(p_stats_result.stats.lowest,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Highest"' || gc_delim || to_char(p_stats_result.stats.highest,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Range"' || gc_delim || to_char(p_stats_result.stats.range,c_format,c_nls));          
+    utl_file.put_line(p_file_id,'"Variance Population"' || gc_delim || to_char(p_stats_result.stats.variance_pop,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Variance Sample"' || gc_delim || to_char(p_stats_result.stats.variance_samp,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Standard Deviation Population"' || gc_delim || to_char(p_stats_result.stats.stddev_pop,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Standard Deviation Sample"' || gc_delim || to_char(p_stats_result.stats.stddev_samp,c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Interquartile Range"' || gc_delim || to_char(p_stats_result.stats.iqr,c_format,c_nls));  
     -- Percentiles
-    utl_file.put_line(p_file_id,'"Percentile Discrete ('||to_char(p_pct,'0.99')||')"'|| gc_delim || trim(to_char(stats.percentile_disc(p_stats_result.freq_tbl, p_pct),c_format)));
-    utl_file.put_line(p_file_id,'"Percentile Continuous ('||to_char(p_pct,'0.99')||')"' || gc_delim || trim(to_char(stats.percentile_cont(p_stats_result.freq_tbl, p_pct),c_format)));
+    utl_file.put_line(p_file_id,'"Percentile Discrete ('||to_char(p_pct,'FM0D00',c_nls)||')"'|| gc_delim || to_char(stats.percentile_disc(p_stats_result.freq_tbl, p_pct),c_format,c_nls));
+    utl_file.put_line(p_file_id,'"Percentile Continuous ('||to_char(p_pct,'FM0D00',c_nls)||')"' || gc_delim || to_char(stats.percentile_cont(p_stats_result.freq_tbl, p_pct),c_format,c_nls));
   END stats_csv;
 
   /*
@@ -112,16 +114,16 @@ CREATE OR REPLACE PACKAGE BODY export AS
              to_char(O.orderdate,'DD/MM/YYYY') orderdate,
              to_char(O.shipdate,'DD/MM/YYYY') shipdate,
              O.commplan,
-             ltrim(to_char(O.total,'99999999.99')) ordtot,
+             to_char(O.total,'FM99999990D00','NLS_NUMERIC_CHARACTERS = ''.,''') ordtot,
              O.custid,
              C.name,
              E.ename,
              I.itemid,
              I.prodid,
              util_string.get_field(P.descrip,1,',') descrip,
-             ltrim(to_char(I.actualprice,'9999999.99')) actprice,
+             to_char(I.actualprice,'FM9999990D00','NLS_NUMERIC_CHARACTERS = ''.,''') actprice,
              I.qty,
-             ltrim(to_char(I.itemtot,'99999999.99')) itemtot 
+             to_char(I.itemtot,'FM99999990D00','NLS_NUMERIC_CHARACTERS = ''.,''') itemtot 
       FROM   ord O,
              customer C,
              emp E,
@@ -307,7 +309,8 @@ CREATE OR REPLACE PACKAGE BODY export AS
     
     -- Write CSV body
     FOR rec_stats_data IN stats_data_cur(p_project_id) LOOP
-      utl_file.put_line(l_file_id,rec_stats_data.data_desc||gc_delim||rec_stats_data.stats_value);
+      utl_file.put_line(l_file_id,rec_stats_data.data_desc||gc_delim||
+                        to_char(rec_stats_data.stats_value,'TM9','NLS_NUMERIC_CHARACTERS = ''.,'''));
     END LOOP;
   
     -- Close CSV file

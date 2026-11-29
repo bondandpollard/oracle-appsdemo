@@ -18,7 +18,8 @@ CREATE OR REPLACE PACKAGE export AS
   **                                      gives compile error PLS-00225: subprogram or cursor 'STATS' reference is out of scope
   ** 20/05/2026       Ian Bond            Fix time format HH24MI not HH24MM. Add function project_stats_data.
   **                                      demo and orders functions amended to return filename.
-  ** 31/05/20026      Ian Bond            Amend project_stats_data: Remove quote delimiters from CSV fields.
+  ** 31/05/2026      Ian Bond            Amend project_stats_data: Remove quote delimiters from CSV fields.
+  ** 29/11/2026       Ian Bond            Use ungrouped, dot-decimal numeric fields in CSV exports.
   */
   
  
@@ -60,7 +61,7 @@ CREATE OR REPLACE PACKAGE export AS
 
   /*
   ** orders - export order data to a CSV file
-  **
+  ** Monetary fields use two decimal places, a full stop and no grouping separators.
   **
   ** IN
   ** RETURN
@@ -76,17 +77,19 @@ CREATE OR REPLACE PACKAGE export AS
   ** Export frequency table and statistics to a CSV file.
   **
   ** The CSV file is created in DATA_HOME/data_out
-  ** File name: stats_[name]_YYYYMMDD_HHMISS.csv
+  ** File name: stats_[name]_YYYYMMDD_HH24MISS.csv
   **
   ** The CSV contains:
   **  Header info is the name passed in p_name
   **  Frequency Table 
   **  Statistics calculated from frequency table
+  ** Numeric statistics use ten decimal places, a full stop and no grouping
+  ** separators; counts are integers. Undefined values are empty fields.
   **
   ** IN
   **   p_stats_result           - Record containing stats and frequency table
   **   p_name                   - Name to include in CSV file head, used to name file
-  **   p_pct                    - Optional percentile, number between 0 and 1, default 0.5
+  **   p_pct                    - Optional percentile, number from 0 to 1 inclusive, default 0.5
   **
   ** RETURN
   **   VARCHAR2  Filename of CSV file created, null if export failed
@@ -110,17 +113,19 @@ CREATE OR REPLACE PACKAGE export AS
   **  STATS_DATA
   **
   ** The CSV file is created in DATA_HOME/data_out
-  ** File name: stats_[Project ID]_YYYYMMDD_HHMISS.csv
+  ** File name: stats_[Project ID]_YYYYMMDD_HH24MISS.csv
   **
   ** The CSV contains:
   **  Header info identifying project id and description
   **  Frequency Table 
   **  Statistics calculated from frequency table
+  ** Numeric statistics use ten decimal places, a full stop and no grouping
+  ** separators; counts are integers. Undefined values are empty fields.
   **
   ** IN
   **   p_project_id             - Primary key identifying project data to export
   **   p_stats_result           - Record containing stats and frequency table
-  **   p_pct                    - Optional percentile, number between 0 and 1, default 0.5
+  **   p_pct                    - Optional percentile, number from 0 to 1 inclusive, default 0.5
   **
   ** RETURN
   **   VARCHAR2  Filename of CSV file created, null if export failed
@@ -142,7 +147,7 @@ CREATE OR REPLACE PACKAGE export AS
   **  STATS_DATA
   **
   ** The CSV file is created in DATA_HOME/data_out
-  ** File name: stats_data_[Project ID]_YYYYMMDD_HHMISS.csv
+  ** File name: stats_data_[Project ID]_YYYYMMDD_HH24MISS.csv
   **
   ** CSV file format
   ** For each project, there will be a group of records consisting of a header
@@ -158,7 +163,11 @@ CREATE OR REPLACE PACKAGE export AS
   ** Body Record (1 to N records per header)
   **   ========================================================================
   **   Data Description   Char                    STATS_DATA.DESCRIPTION
-  **   Data               Char                    STATS_DATA.STATS_VALUE
+  **   Data               Number                  STATS_DATA.STATS_VALUE
+  **
+  ** Values use ungrouped dot-decimal numeric text, without fixed-scale rounding.
+  ** Descriptions are unquoted in this interface and must not contain CSV
+  ** delimiters, quotes or line breaks. Use matching numeric settings on import.
   **
   **  e.g.
   **    PROJECT,PL/SQL Exam Results
