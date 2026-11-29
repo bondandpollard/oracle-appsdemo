@@ -7,7 +7,11 @@ CREATE OR REPLACE PACKAGE BODY export AS
   
   /*
   ** stats_csv
-  ** Write frequency table and stats to CSV file
+  ** Write frequency table and calculated stats to a CSV report for Excel.
+  ** Shared by STATS_EXPORT and PROJECT_STATS. Not a raw-data interchange file.
+  ** For the companion Bond and Pollard C++ Statistics application (stats.cpp),
+  ** use PROJECT_STATS_DATA instead.
+  ** GitHub: https://github.com/bondandpollard/statistics
   */
   PROCEDURE stats_csv(
     p_file_id       IN utl_file.file_type,
@@ -269,6 +273,12 @@ CREATE OR REPLACE PACKAGE BODY export AS
       RETURN NULL;
   END project_stats;
   
+  -- Raw-data interchange: one PROJECT header followed by labelled observations.
+  -- Used by SQL/STATS_DATA_EXPORT.SQL; compatible with IMPORT.STATS_IMP and
+  -- Load Data in the companion Bond and Pollard C++ Statistics application
+  -- (stats.cpp), for simple, unquoted text fields and supported numeric values.
+  -- GitHub: https://github.com/bondandpollard/statistics
+  -- The cursor does not specify an ORDER BY.
   FUNCTION project_stats_data(
     p_project_id    IN stats_project.stats_project_id%TYPE
   )

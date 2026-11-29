@@ -5,7 +5,11 @@ CREATE OR REPLACE PACKAGE export AS
   ** 
   ** Module Name   : export
   ** Description   : Export data from database into CSV files
-  ** 
+  **
+  ** Companion application: Bond and Pollard Ltd C++ Statistics (stats.cpp).
+  ** GitHub repository: https://github.com/bondandpollard/statistics
+  ** References to the C++ statistics application below mean this program.
+  **
   **------------------------------------------------------------------------
   ** Modification History
   **  
@@ -18,8 +22,10 @@ CREATE OR REPLACE PACKAGE export AS
   **                                      gives compile error PLS-00225: subprogram or cursor 'STATS' reference is out of scope
   ** 20/05/2026       Ian Bond            Fix time format HH24MI not HH24MM. Add function project_stats_data.
   **                                      demo and orders functions amended to return filename.
-  ** 31/05/2026      Ian Bond            Amend project_stats_data: Remove quote delimiters from CSV fields.
+  ** 31/05/2026       Ian Bond            Amend project_stats_data: Remove quote delimiters from CSV fields.
   ** 29/11/2026       Ian Bond            Use ungrouped, dot-decimal numeric fields in CSV exports.
+  ** 29/11/2026       Ian Bond            Document raw-data interchange and report CSV formats;
+  **                                      identify the companion C++ Statistics GitHub repository.
   */
   
  
@@ -74,7 +80,9 @@ CREATE OR REPLACE PACKAGE export AS
   /*
   ** stats_export - export statistics to a CSV file
   ** 
-  ** Export frequency table and statistics to a CSV file.
+  ** Export frequency table and statistics to a CSV report for Excel.
+  ** This is a report, not a raw-data import file. Original observation labels
+  ** are not retained. For project data interchange use PROJECT_STATS_DATA.
   **
   ** The CSV file is created in DATA_HOME/data_out
   ** File name: stats_[name]_YYYYMMDD_HH24MISS.csv
@@ -105,8 +113,10 @@ CREATE OR REPLACE PACKAGE export AS
   /*
   ** project_stats - export project statistics to a CSV file
   ** 
-  ** Export frequency table and statistics for a project's 
-  ** data to a CSV file.
+  ** Export frequency table and statistics for a project's
+  ** data to a CSV report for Excel. This is not an input to IMPORT.STATS_IMP
+  ** or the companion C++ Statistics application (stats.cpp); use
+  ** PROJECT_STATS_DATA for raw data.
   **
   ** Statistics data for each project are stored in tables:
   **  STATS_PROJECT 
@@ -139,8 +149,13 @@ CREATE OR REPLACE PACKAGE export AS
   ) RETURN VARCHAR2;
   
   /*
-  ** project_stats_data - export project statistics data to a CSV file
-  ** 
+  ** project_stats_data - export original labelled observations to a raw-data CSV
+  ** Run SQL/STATS_DATA_EXPORT.SQL and enter an existing project ID.
+  ** This format can be imported by IMPORT.STATS_IMP or loaded using Load Data
+  ** in the companion C++ Statistics application (stats.cpp):
+  ** https://github.com/bondandpollard/statistics
+  ** It contains one project, not calculated statistics.
+  ** The export query does not specify a record order.
   **
   ** Statistics data for each project are stored in tables:
   **  STATS_PROJECT 
@@ -167,7 +182,10 @@ CREATE OR REPLACE PACKAGE export AS
   **
   ** Values use ungrouped dot-decimal numeric text, without fixed-scale rounding.
   ** Descriptions are unquoted in this interface and must not contain CSV
-  ** delimiters, quotes or line breaks. Use matching numeric settings on import.
+  ** delimiters, quotes or line breaks. Do not start observation labels with
+  ** PROJECT (case-insensitive). Avoid significant surrounding whitespace.
+  ** Use matching numeric settings on import and stay within both applications
+  ** field and numeric limits. Oracle NUMBER and C++ double differ in precision.
   **
   **  e.g.
   **    PROJECT,PL/SQL Exam Results

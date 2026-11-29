@@ -1,0 +1,17 @@
+Statistics Project: Stats Data Import to Oracle or CPP
+
+Data:
+[1]	Sun 8 November 2026	 : 	2.4
+[2]	Mon 9 November 2026	 : 	3.4
+[3]	Tue 10 November 2026	 : 	4.9
+[4]	Wed 11 November 2026	 : 	4
+[5]	Thu 12 November 2026	 : 	3.8
+[6]	Fri 13 November 2026	 : 	3.8
+[7]	Sat 14 November 2026	 : 	3.6
+
+
+Results:
+Count of values = 7
+Standard Deviation (Sample) = 0.746101
+Mean = 3.7
+

@@ -5,7 +5,10 @@
 ** NAME   : stats_data_export.sql
 **
 ** DESCRIPTION
-**   Call a PL/SQL package function to export statistics data to a CSV file.
+**   Export original labelled observations for one project to a raw-data CSV file.
+**   The output stats_data_<ProjectID>_YYYYMMDD_HH24MISS.csv can be imported
+**   into Oracle or loaded into the C++ statistics application.
+**   For a calculated statistics report for Excel use stats_project_csv.sql instead.
 
 ** 
 **------------------------------------------------------------------------------------------------------------------------------
@@ -14,6 +17,7 @@
 ** Date         Name          Description
 **------------------------------------------------------------------------------------------------------------------------------
 ** 20/05/2026   Ian Bond      Created
+** 29/11/2026   Ian Bond      Clarify data interchange and report formats.
 */
 
 SET SERVEROUTPUT ON

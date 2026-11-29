@@ -5,7 +5,11 @@ CREATE OR REPLACE PACKAGE import AS
   ** 
   ** Module Name   : import
   ** Description   : Import CSV data
-  ** 
+  **
+  ** Companion application: Bond and Pollard Ltd C++ Statistics (stats.cpp).
+  ** GitHub repository: https://github.com/bondandpollard/statistics
+  ** References to the C++ statistics application below mean this program.
+  **
   **------------------------------------------------------------------------
   ** Modification History
   **  
@@ -24,6 +28,8 @@ CREATE OR REPLACE PACKAGE import AS
   **                                      Clarify file recovery and transaction outcomes.
   ** 28/11/2026       Ian Bond            Reject demo files with no data and statistics projects without data;
   **                                      correct statistics project error key extraction.
+  ** 29/11/2026       Ian Bond            Document raw-data interchange and report formats;
+  **                                      identify the companion C++ Statistics GitHub repository.
   */
   
 
@@ -262,7 +268,12 @@ CREATE OR REPLACE PACKAGE import AS
 
 
   /*
-  ** stats_imp - Import data from a CSV file into the STATS_DATA table.
+  ** stats_imp - Import original observations into STATS_PROJECT and STATS_DATA.
+  ** Use raw-data CSV from EXPORT.PROJECT_STATS_DATA (SQL/STATS_DATA_EXPORT.SQL),
+  ** SAVE Data in the companion C++ Statistics application (stats.cpp), or a
+  ** text editor. GitHub: https://github.com/bondandpollard/statistics
+  ** Do not import statistical report CSV files from EXPORT.PROJECT_STATS or
+  ** EXPORT.STATS_EXPORT, or the companion application's Print Results text file.
   **
   ** User Guide:
   ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
@@ -321,7 +332,15 @@ CREATE OR REPLACE PACKAGE import AS
   **    Rolls back unhandled failures before recording diagnostics.
   **    Reports the status of the import process
   **
-  ** CSV file
+  ** Raw-data CSV file
+  ** For interchange with the companion C++ Statistics application, use
+  ** exactly one PROJECT header and at least one
+  ** labelled observation. Use a unique STATS*.CSV filename for import_stats.
+  ** Use simple text without commas, quotes or line breaks; do not start an
+  ** observation label with PROJECT (case-insensitive). Avoid significant
+  ** surrounding whitespace. Use finite numbers with decimal points and no
+  ** grouping separators, matching Oracle numeric settings on import. Respect
+  ** field and numeric limits; Oracle NUMBER and C++ double differ in precision.
   ** For each project, there will be a group of records consisting of a header
   ** record with the project description, followed by 1 or more body records containing 
   ** statistics data.
