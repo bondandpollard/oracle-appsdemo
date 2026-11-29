@@ -12,6 +12,7 @@ CREATE OR REPLACE PACKAGE stats AS
   ** Date             Name                Description
   **------------------------------------------------------------------------
   ** 14/05/2026       Ian Bond            Move stats functions from util_numeric package, reference types in plsql_types.pks.
+  ** 29/11/2026       Ian Bond            Clarify numeric inputs, percentile limits and error return values.
   */
  
   
@@ -30,7 +31,7 @@ CREATE OR REPLACE PACKAGE stats AS
 
   
   /*
-  ** Global exceptionst
+  ** Global exceptions
   */
   
   e_invalid_data EXCEPTION;
@@ -46,6 +47,16 @@ CREATE OR REPLACE PACKAGE stats AS
   
   /*
   ** Public functions and procedures
+  **
+  ** Numeric observations may be negative or fractional. GET_STATS entry
+  ** points require non-empty data without NULL observations. List input
+  ** uses the session numeric convention and a comma delimiter.
+  ** Direct frequency-table calculations expect a valid dense table, with
+  ** distinct ascending keys and positive integer frequencies. Not every
+  ** helper independently validates these preconditions.
+  ** On a failed GET_STATS call, test result.stats.sum_values IS NULL
+  ** before using the result or calling either display procedure.
+  ** Sample variance and sample standard deviation are NULL for N < 2.
   */
   
     
@@ -66,13 +77,13 @@ CREATE OR REPLACE PACKAGE stats AS
   ** Median value is (3+4)/2 = 3.5
   **
   ** IN
-  **   p_array                - Array of pre-sorted numbers
+  **   p_array                - Non-empty array of pre-sorted numbers without NULL values
   **
   ** RETURN
   **   NUMBER                 - Median value of array
   **
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected errors are logged and return NULL.
   */
   FUNCTION median_array(
     p_array       IN plsql_types.t_number_array
@@ -81,8 +92,8 @@ CREATE OR REPLACE PACKAGE stats AS
   /*
   ** median - Calculate median value for a list of numbers
   **
-  ** Calculate the median for a list of numbers that have been sorted
-  ** into ascending sequence.
+  ** Convert a list to an array, sort into ascending sequence,
+  ** and calculate its median.
   ** e.g.
   ** Where the number of elements in the array is odd, the median is the 
   ** middle value.
@@ -95,13 +106,13 @@ CREATE OR REPLACE PACKAGE stats AS
   ** Median value is (3+4)/2 = 3.5
   **
   ** IN
-  **   p_list                 - String containing list of numbers separated by commas, pre-sorted
+  **   p_list                 - Non-empty comma-separated numeric list without NULL values
   **
   ** RETURN
   **   NUMBER                 - Median value of array
   **
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected errors are logged and return NULL.
   */
   FUNCTION median(
     p_list       IN VARCHAR2
@@ -124,7 +135,7 @@ CREATE OR REPLACE PACKAGE stats AS
   ** See function get_stats.
   **
   ** IN
-  **   p_array                - Array of numbers, must not be null.
+  **   p_array                - Non-empty array of numbers, including negative and fractional values.
   **
   ** RETURN
   **   t_frequency_table      - Table of t_frequency_row
@@ -133,7 +144,6 @@ CREATE OR REPLACE PACKAGE stats AS
   ** EXCEPTIONS
   **   e_null_array           - p_array must not be null.
   **   e_null_value           - p_array must not contain null values.
-  **   e_non_integer          - Only integers allowed in p_array.
   */
   FUNCTION populate_frequency_table(
     p_array IN plsql_types.t_number_array
@@ -203,10 +213,12 @@ CREATE OR REPLACE PACKAGE stats AS
   **
   ** IN
   **   p_frequency_table      - Table of t_frequency_row
-  **   p_rank                 - Integer
+  **   p_rank                 - One-based observation rank, from 1 to total frequency (N).
   **
   ** RETURN
-  **   NUMBER                 - Key value at rank position
+  **   NUMBER                 - Key value at rank position. NULL for rank < 1 or empty/null table.
+  **                            For rank > N, the existing fallback returns the last key.
+  **                            A NULL rank is outside the supported input contract.
   **
   ** EXCEPTIONS
   */ 
@@ -412,7 +424,7 @@ CREATE OR REPLACE PACKAGE stats AS
   **   p_frequency_table      - Table of t_frequency_row
   **
   ** RETURN
-  **   NUMBER                 - Standard Deviation Variance for Range of values in p_frequency_table
+  **   NUMBER                 - Sample Standard Deviation for Range of values in p_frequency_table
   **
   ** EXCEPTIONS
   */
@@ -447,11 +459,12 @@ CREATE OR REPLACE PACKAGE stats AS
   **
   ** IN
   **   p_frequency_table      - Table of t_frequency_row
-  **   p_pct                  - Percentile a number > 0 and < 1
+  **   p_pct                  - Percentile proportion from 0 to 1 inclusive
   **
   **
   ** RETURN
-  **   NUMBER                 - Key (observed value) in frequency table at the percentile p_pct
+  **   NUMBER                 - Key (observed value) at percentile p_pct.
+  **                            NULL for NULL/out-of-range p_pct or empty/null table.
   **
   ** EXCEPTIONS
   */
@@ -469,7 +482,7 @@ CREATE OR REPLACE PACKAGE stats AS
   ** pos = 1 + (N - 1) x p
   ** 
   ** N = total observations
-  ** p = percentile a number >0 and <=1
+  ** p = percentile proportion from 0 to 1 inclusive
   ** pos may be fractional
   **
   ** X = X_lower + (pos - lower) x (x_upper - x_lower)
@@ -497,11 +510,12 @@ CREATE OR REPLACE PACKAGE stats AS
   **
   ** IN
   **   p_frequency_table      - Table of t_frequency_row
-  **   p_pct                  - Percentile a number > 0 and < 1
+  **   p_pct                  - Percentile proportion from 0 to 1 inclusive
   **
   **
   ** RETURN
-  **   NUMBER                 - Interpolated value derived from frequency table, percentile p_pct
+  **   NUMBER                 - Interpolated value derived from frequency table, percentile p_pct.
+  **                            NULL for NULL/out-of-range p_pct or empty/null table.
   **
   ** EXCEPTIONS
   */
@@ -538,13 +552,13 @@ CREATE OR REPLACE PACKAGE stats AS
   ** Calls populate_frequency_table to create a frequency table.
   ** Calculates statistics for the frequency table.
   ** Returns results in a composite record, t_stats_result:
-  **    stats       t_stats_summary     Record containing statistics: sum_vales (SUM), n_total (COUNT(*)), 
-  **                                    distinct_n (COUNT(KEY)), mean (AVG), median, mode_values(N),lowest (MIN), 
+  **    stats       t_stats_summary     Record containing statistics: sum_values (SUM), n_total (COUNT(*)), 
+  **                                    distinct_n (number of distinct keys), mean (AVG), median, mode_values(N),lowest (MIN), 
   **                                    highest (MAX), range, variance_pop (VAR_POP), variance_samp (VAR_SAMP), 
   **                                    stddev_pop (STDDEV_POP), stddev_samp (STDDEV_SAMP), IQR
-  **    freq_tabl   t_frequency_table   Table of t_frequency_row: key, frequency
+  **    freq_tbl    t_frequency_table   Table of t_frequency_row: key, frequency
   **
-  ** NB: mode_values is a table of integer t_num_table as >1 mode may be returned
+  ** NB: mode_values is a numeric nested table (t_num_table); multiple modes may be returned.
   **
   **
   ** IN
@@ -564,7 +578,7 @@ CREATE OR REPLACE PACKAGE stats AS
   /*
   ** get_stats_array
   **
-  ** Calls get_stats passing array of numbers. Array must not be null,
+  ** Calls get_stats passing array of numbers. Array must not be null or empty,
   ** or contain null values.
   ** Returns composite record t_stats_result containing statistics and 
   ** frequency table from which they were generated.
@@ -600,7 +614,8 @@ CREATE OR REPLACE PACKAGE stats AS
   **   t_stats_result         - Record containing stats and frequency table
   **
   ** EXCEPTIONS
-  **   e_null_list            - List must not be null.
+  **   e_null_list            - List must not be null (including empty string).
+  **                            Logged; returns a null result (stats.sum_values IS NULL).
   */
   FUNCTION get_stats_list(
     p_list IN VARCHAR2
@@ -609,7 +624,7 @@ CREATE OR REPLACE PACKAGE stats AS
   /*
   ** get_stats_project
   **
-  ** Retrieve stat_data for specified stats_project_id,
+  ** Retrieve stats_data for specified stats_project_id,
   ** populate array with data, and call get_stats_array passing array which
   ** returns composite record t_stats_result containing statistics and 
   ** frequency table generated from stats data.
@@ -656,7 +671,7 @@ CREATE OR REPLACE PACKAGE stats AS
   **
   ** IN
   **   p_stats_result           - Record containing stats and frequency table
-  **   p_pct                    - Optional percentile to calculate, number between 0 and 1, default 0.5
+  **   p_pct                    - Optional percentile proportion from 0 to 1 inclusive, default 0.5
   **
   */
   PROCEDURE display_stats(

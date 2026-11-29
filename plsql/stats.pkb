@@ -1,6 +1,11 @@
 CREATE OR REPLACE PACKAGE BODY stats AS
 
   /*
+  ** Modification History
+  ** 29/11/2026       Ian Bond            Return NULL on null list; remove obsolete integer-only validation.
+  */
+
+  /*
   ** Private functions and procedures
   */
   
@@ -54,13 +59,11 @@ CREATE OR REPLACE PACKAGE BODY stats AS
     v_index PLS_INTEGER;
     v_current_key NUMBER;
     v_current_count PLS_INTEGER;
-    v_error_value VARCHAR2(20);
     v_debug_module applog.program_name%TYPE := 'STATS.POPULATE_FREQUENCY_TABLE';
     v_debug_msg applog.message%TYPE;
     v_debug_mode VARCHAR2(1) := 'X';
     e_null_array EXCEPTION;
     e_null_value EXCEPTION;
-    e_non_integer EXCEPTION;
   BEGIN 
     IF p_array IS NULL THEN 
       RAISE e_null_array;
@@ -78,12 +81,6 @@ CREATE OR REPLACE PACKAGE BODY stats AS
     v_index := 1;
     WHILE v_index <= v_array_size LOOP 
     
-      -- Strict integer check 
-      --IF v_sorted_array(v_index) != TRUNC(v_sorted_array(v_index)) THEN 
-      --  v_error_value := TO_CHAR(v_sorted_array(v_index));
-      --  RAISE e_non_integer;
-      --END IF;
-      
       v_current_key := v_sorted_array(v_index);
       v_current_count := 1;
       
@@ -110,9 +107,6 @@ CREATE OR REPLACE PACKAGE BODY stats AS
       RETURN NULL;    
     WHEN e_null_value THEN 
       util_admin.log_message('Array must not contain null values.', sqlerrm, v_debug_module, 'S', gc_error);
-      RETURN NULL;
-    WHEN e_non_integer THEN 
-      util_admin.log_message('The array must contain integers only. Value '||v_error_value||' not allowed.', sqlerrm, v_debug_module, 'S', gc_error);
       RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, v_debug_module, 'S', gc_error);
@@ -748,6 +742,7 @@ CREATE OR REPLACE PACKAGE BODY stats AS
   EXCEPTION
     WHEN e_null_list THEN 
       util_admin.log_message('List must not be null, or contain null values.', sqlerrm, v_debug_module, 'S', gc_error);
+      RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, v_debug_module, 'S', gc_error);
       RETURN NULL;
