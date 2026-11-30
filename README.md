@@ -34,13 +34,13 @@ The project includes repeatable PL/SQL test scripts that compare actual function
 
 | Test suite | Tests passed | Tests failed |
 | --- | ---: | ---: |
-| [SEARCH](test/search/) | 130 | 0 |
-| [STATS](test/statistics/) | 59 | 0 |
+| [SEARCH — test_search.sql](test/search/test_search.sql) | 130 | 0 |
+| [STATS — test_stats.sql](test/statistics/test_stats.sql) | 59 | 0 |
 | **Total** | **189** | **0** |
 
 These results were recorded during local Oracle regression testing in November 2026. The tests cover normal operation, boundary conditions and invalid inputs, as applicable to each package. They can be rerun following changes to the software.
 
-Further test documentation is available in [SEARCH.md](SEARCH.md) and [IMPORT-ACCEPTANCE-TESTS.md](IMPORT-ACCEPTANCE-TESTS.md).
+Further test documentation is available in [SEARCH.md](test/acceptance-testing/SEARCH.md) and [IMPORT-ACCEPTANCE-TESTS.md](test/acceptance-testing/IMPORT-ACCEPTANCE-TESTS.md).
 
 ## Repository structure
 
