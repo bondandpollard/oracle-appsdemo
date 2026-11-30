@@ -20,7 +20,7 @@ The database schema is based on the classic SCOTT/TIGER training schema, extende
 
 ## Getting started
 
-**[Download the installation and development guide (PDF)](https://github.com/user-attachments/files/26331604/Read.Me.pdf)**
+**[Download installation guide](https://www.bondpollard.co.uk/documents/Read%20Me.pdf)**
 
 The guide explains how to configure the Oracle development environment, install APPSDEMO and work with the supplied example data and software components.
 
