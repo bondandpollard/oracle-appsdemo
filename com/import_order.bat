@@ -7,18 +7,20 @@ REM
 REM DESCRIPTION
 REM   Import sales order data into the Oracle database.
 REM
-REM   Search the received directory for CSV files containing order data.
+REM   Recursively search %DATA_HOME%\RECEIVED for ORDER*.CSV files.
 REM   For each CSV file found:
-REM     Copy the CSV file to the DATA_IN import directory.
-REM     Delete the received copy only after a successful working copy, before SQL*Plus.
-REM     Execute a PL/SQL function to validate the data and process as:
-REM       If no errors:
-REM         Load the data into the order database tables.
-REM         Move the CSV file to the processed directory.
-REM       Else if errors found:
-REM         Log all errors in the table IMPORTERROR, recording the filename, error message, data, user, date and time.
-REM         Move the CSV file to the error directory.
-REM     Retain unresolved files for manual recovery; report non-zero status on failure.
+REM     Reject filename collisions in DATA_IN, processed and error.
+REM     Copy the file to DATA_IN and check the copy status and existence.
+REM     Delete the received copy and check it has been removed before processing.
+REM     Invoke SQL*Plus to run IMPORT_ORDER.SQL:
+REM       Validate the staged data and record validation errors in IMPORTERROR.
+REM       If successful:
+REM         Load data into ORD and ITEM, move the file to processed and commit.
+REM       If the import fails:
+REM         Retain diagnostics and attempt to move a rejected file to error.
+REM     Report failures and continue with the remaining files.
+REM     Retain unresolved files for manual recovery.
+REM   Batch exit status: 0 if no failures detected; 1 if any failure detected.
 REM
 REM ---------------------------------------------------------------------------------------
 REM MODIFICATION HISTORY
@@ -29,6 +31,7 @@ REM 21/07/2022   Ian Bond      Created script
 REM 06/03/2023   Ian Bond      Use CONNECT_USER to connect to the database. This user
 REM                            does not own any application schema objects.
 REM 28/11/2026   Ian Bond      Check copy, prevent filename collisions and return import status.
+REM 05/12/2026   Ian Bond      Update description to reflect existing processing and exit status.
 
 
 SETLOCAL DisableDelayedExpansion

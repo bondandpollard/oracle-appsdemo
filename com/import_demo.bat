@@ -7,18 +7,20 @@ REM
 REM DESCRIPTION
 REM   Demonstration of CSV data import into the Oracle database.
 REM
-REM   Search the received directory for CSV files named demo.
+REM   Recursively search %DATA_HOME%\RECEIVED for DEMO*.CSV files.
 REM   For each CSV file found:
-REM     Copy the CSV file to the DATA_IN import directory.
-REM     Execute a PL/SQL function to validate the data and process as:
-REM       If no errors:
-REM         Load the data into the demo database table.
-REM         Move the CSV file to the processed directory.
-REM       Else if errors found:
-REM         Log all errors in the table IMPORTERROR, recording the filename, error message, data, user, date and time.
-REM         Move the CSV file to the error directory.
-REM     Remove the received file after successful copying, before invoking SQL*Plus.
-REM     Retain unresolved files for manual recovery and report failures.
+REM     Reject filename collisions in DATA_IN, processed and error.
+REM     Copy the file to DATA_IN and check the copy status and existence.
+REM     Delete the received copy and check it has been removed before processing.
+REM     Invoke SQL*Plus to run IMPORT_DEMO.SQL:
+REM       Validate the staged data and record validation errors in IMPORTERROR.
+REM       If successful:
+REM         Load data into the DEMO table, move the file to processed and commit.
+REM       If the import fails:
+REM         Retain diagnostics and attempt to move a rejected file to error.
+REM     Report failures and continue with the remaining files.
+REM     Retain unresolved files for manual recovery.
+REM   Batch exit status: 0 if no failures detected; 1 if any failure detected.
 REM
 REM ---------------------------------------------------------------------------------------
 REM MODIFICATION HISTORY
@@ -29,6 +31,7 @@ REM 24/07/2022   Ian Bond      Created script
 REM 06/03/2023   Ian Bond      Use CONNECT_USER to connect to the database. This user
 REM                            does not own any application schema objects.
 REM 28/11/2026   Ian Bond      Check copy, prevent filename collisions and return import status.
+REM 05/12/2026   Ian Bond      Update description to reflect existing processing and exit status.
 
 SETLOCAL DisableDelayedExpansion
 REM Set the application environment variables

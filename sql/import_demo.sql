@@ -5,15 +5,23 @@
 ** NAME   : import_demo.sql
 **
 ** DESCRIPTION
-**   Call a PL/SQL package function to:
-**     Load CSV data into the staging table IMPORTCSV
-**     Validate the data, recording all errors in table IMPORTERROR
-**     If no errors
-**       Load the imported data into the demo table
-**       Move the CSV file to the processed directory
-**     Else if errors found
-**       Move the CSV file to the error directory
-**       Exit with an error status
+**   Call IMPORT.DEMO_IMP with the CSV filename supplied as parameter 1.
+**   The function loads the file into IMPORTCSV and validates the data,
+**   recording validation errors in IMPORTERROR.
+**   On success, it loads the DEMO table, deletes matching old errors
+**   and staging rows, and moves the CSV file to the processed directory.
+**   If the function returns TRUE, commit the imported data and report success.
+**   If it returns FALSE, log the failure and commit retained diagnostics and
+**   staging cleanup. The function attempts to move a failed file to the error
+**   directory if appropriate.
+**   On an unexpected exception, roll back pending changes and log and commit
+**   the diagnostic.
+**
+**   Import exit statuses:
+**     0 - Import committed successfully.
+**     1 - Import failed.
+**   SQL*Plus SQL and operating system errors exit with FAILURE and ROLLBACK.
+**   Transactions are finalised explicitly; EXIT does not commit pending changes.
 ** 
 **------------------------------------------------------------------------------------------------------------------------------
 ** MODIFICATION HISTORY
@@ -25,6 +33,7 @@
 **                            The program relies on the SQL*PLUS parameter EXITCOMMIT being set to ON.
 **                            When SQL*Plus exits, if EXITCOMMIT is ON a COMMIT is issued, otherwise a ROLLBACK is issued.
 ** 28/11/2026   Ian Bond      Explicitly finalise all transactions and return import status.
+** 05/12/2026   Ian Bond      Update description to reflect current import and exit status handling.
 */
 
 SET SERVEROUTPUT ON

@@ -30,6 +30,7 @@ CREATE OR REPLACE PACKAGE import AS
   **                                      correct statistics project error key extraction.
   ** 29/11/2026       Ian Bond            Document raw-data interchange and report formats;
   **                                      identify the companion C++ Statistics GitHub repository.
+  ** 05/12/2026       Ian Bond            Align comments with tested import and transaction behaviour.
   */
   
 
@@ -77,60 +78,67 @@ CREATE OR REPLACE PACKAGE import AS
   ** demo_imp - Import data from a CSV file into the Demo table.
   **
   ** User Guide:
-  ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
-  ** 2. Run import_demo in the com APP_HOME/com directory.
-  ** 3. Check DATA_IN/PROCESSED or DATA_IN/ERROR. A file left in DATA_IN requires investigation.
-  ** 4. Run SQL report import_errors to check the import error log.
-  ** 5. If the CSV data was processed OK, the data will be in the tables as described below.
+  ** 1. Copy a complete CSV file (DEMO*.CSV) with a unique filename to DATA_HOME/RECEIVED.
+  ** 2. Run import_demo from APP_HOME/com; check the batch ERRORLEVEL (0 or 1).
+  ** 3. Check DATA_HOME/DATA_IN/processed or DATA_HOME/DATA_IN/error.
+  **    A file left in DATA_IN requires investigation; it is not retried automatically.
+  ** 4. Check APPLOG and the import_errors SQL report for diagnostics.
+  ** 5. Verify the committed data and file location. Before resubmission, confirm that no data
+  **    from the file was committed; retain a backup and use a new unique filename.
   **
   ** This function operates as follows:
-  **  1. Calls the package function UTIL_FILE.LOAD_CSV to load data from a CSV file into the 
+  **  1. Set savepoint before_load_csv before loading the file.
+  **  2. Calls the package function UTIL_FILE.LOAD_CSV to load data from a CSV file into the 
   **     IMPORTCSV staging table. 
-  **  2. The load_csv function returns an integer FILEID, which identifies the group of records loaded
+  **  3. The load_csv function returns an integer FILEID, which identifies the group of records loaded
   **     from the CSV file into the staging table.
-  **  2.1. If the file was not found, report error and return with status FALSE (failed).
-  **  3. Validate the data in IMPORTCSV matching FILEID.
-  **  3.1. Set field KEY_VALUE in IMPORTCSV to a value that identifies the data, in this 
-  **       case it  will be the first field in the CSV file, ENTRY_DATE.
-  **  3.2. Record all validation errors found in the IMPORTERROR table. Include KEY_VALUE field as a reference.
-  **  4. If data fails validation:
-  **  4.1. Delete the data from the IMPORTCSV staging table.
-  **  4.2. Move the CSV file to the error directory.
-  **  4.3. Return with status FALSE (failed).
-  **  5. If data passes validation:
-  **  5.1. Insert data into the DEMO table.
-  **  5.2. Delete old error messages from the IMPORTERROR table for the data successfully imported,
+  **  3.1. If the file was not found, report error and return with status FALSE (failed).
+  **  4. Validate the data in IMPORTCSV matching FILEID. Empty files are rejected by LOAD_CSV.
+  **     Reject files containing no demo data (including header-only files).
+  **  4.1. Set field KEY_VALUE in IMPORTCSV to a value that identifies the data, in this 
+  **       case it will be the text of the first field, ENTRY_DATE. Uniqueness is not enforced.
+  **  4.2. Record all validation errors found in the IMPORTERROR table. Include KEY_VALUE field as a reference.
+  **  5. If data fails validation:
+  **  5.1. Delete staging rows for this FILEID; check the result and raise on failure.
+  **  5.2. Attempt to move the CSV file to the error directory; recover manually if this fails.
+  **  5.3. Return with status FALSE (failed).
+  **  6. If data passes validation:
+  **  6.1. Insert data into the DEMO table.
+  **  6.2. Delete old error messages from the IMPORTERROR table for the data successfully imported,
   **       using the KEY_VALUE column of IMPORTCSV.
-  **  5.3. Delete the data from the IMPORTCSV staging table.
-  **  5.4. Move the CSV to the processed directory.
-  **  5.5. Return with status TRUE (succeeded).
-  **  5.6. If an error occurs during this process:
-  **  5.6.1. Rollback data to savepoint before data was loaded into staging table.
-  **  5.6.2. Log error in APPLOG, IMPORTERROR.
-  **  5.6.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
-  **  5.6.4. Return with status FALSE (failed).
+  **  6.3. Delete staging rows for this FILEID; check the result and raise on failure.
+  **  6.4. Move the CSV to the processed directory; propagate any archive move failure.
+  **  6.5. Return with status TRUE (succeeded).
+  **  7. If an unexpected error occurs during loading, validation or import:
+  **  7.1. Rollback data to savepoint before data was loaded into staging table.
+  **  7.2. Log error in APPLOG, IMPORTERROR.
+  **  7.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
+  **  7.4. Return with status FALSE (failed).
   **
   **
   ** Commit - Transaction Processing:
   **  The PL/SQL program does not commit data. This is handled by the calling application.
   **  If validation failed:
+  **    Delete staging rows rather than roll back, so validation diagnostics can be retained.
   **    Errors are logged in table IMPORTERROR pending commit.
-  **    Data in the staging table IMPORTCSV is marked for deletion.
+  **    Staging rows for this FILEID are deleted, pending commit.
   **    Control returns to the caller with a value FALSE (failed).
   **  If validation succeeded:
-  **    There are no rows in the IMPORTERROR table as all data was valid.
+  **    Previous errors matching the imported KEY_VALUE values are deleted; unrelated errors may remain.
   **    Rows are inserted into the DEMO table.
-  **    Data in the staging table IMPORTCSV is marked for deletion.
+  **    Staging rows for this FILEID are deleted, pending commit.
   **    Control returns to the caller with a value TRUE (succeeded).
-  **    If an error occurs after validation:
+  **    If an unexpected import error occurs:
   **      A ROLLBACK is issued and the data rolls back to the state at the savepoint before data was 
   **      loaded into the staging table.
-  **      An error is logged in APPLOG.
+  **      Failure diagnostics are recorded in APPLOG and IMPORTERROR after rollback.
   **      Control returns to the caller with a value FALSE (failed).
   **  The calling application:
   **    Explicitly commits success or retained diagnostics after a handled failure.
   **    Rolls back unhandled failures before recording diagnostics.
-  **    Reports the status of the import process
+  **    Returns SQL*Plus status 0 on success or 1 on failure; exits with explicit status and ROLLBACK.
+  **  Filesystem operations are not rolled back by Oracle. The archive move precedes COMMIT;
+  **  verify both the database and file location before retrying an uncertain outcome.
   **
   ** CSV FILE
   ** Header 
@@ -142,14 +150,16 @@ CREATE OR REPLACE PACKAGE import AS
   **   Memorandum         Char                    DEMO.MEMORANDUM
   **
   ** TABLES
-  **   DEMO           One row created per record in CSV file.
+  **   DEMO           One row created per data record (excluding the header).
+  **   Date conversion uses DD/MM/YYYY; validation does not explicitly reject NULL fields.
+  **   The whole CSV record must fit in IMPORTCSV.CSV_REC (VARCHAR2(4000)).
   **
   ** IN
   **   p_filename      - Name of file being imported
   ** RETURN
   **   BOOLEAN   Returns TRUE if all data imported successfully, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected exceptions escaping the function are handled by the calling SQL script.
   */
   FUNCTION demo_imp (
     p_filename IN VARCHAR2
@@ -160,61 +170,68 @@ CREATE OR REPLACE PACKAGE import AS
   ** ord_imp - Import order data from a CSV file into the ORD and ITEM tables
   **
   ** User Guide:
-  ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
-  ** 2. Run import_order in the com APP_HOME/com directory.
-  ** 3. Check DATA_IN/PROCESSED or DATA_IN/ERROR. A file left in DATA_IN requires investigation.
-  ** 4. Run SQL report import_errors to check the import error log.
-  ** 5. If the CSV data was processed OK, the data will be in the tables as described below.
+  ** 1. Copy a complete CSV file (ORDER*.CSV) with a unique filename to DATA_HOME/RECEIVED.
+  ** 2. Run import_order from APP_HOME/com; check the batch ERRORLEVEL (0 or 1).
+  ** 3. Check DATA_HOME/DATA_IN/processed or DATA_HOME/DATA_IN/error.
+  **    A file left in DATA_IN requires investigation; it is not retried automatically.
+  ** 4. Check APPLOG and the import_errors SQL report for diagnostics.
+  ** 5. Verify the committed data and file location. Before resubmission, confirm that no data
+  **    from the file was committed; retain a backup and use a new unique filename.
   **
   ** The csv file containing the order data must be in the import directory DATA_IN.
   **
   ** This function operates as follows:
-  **  1. Calls the package function UTIL_FILE.LOAD_CSV to load order data from a CSV file into the 
+  **  1. Set savepoint before_load_csv before loading the file.
+  **  2. Calls the package function UTIL_FILE.LOAD_CSV to load order data from a CSV file into the 
   **     IMPORTCSV staging table. 
-  **  2. The load_csv function returns an integer FILEID, which identifies the group of records loaded
+  **  3. The load_csv function returns an integer FILEID, which identifies the group of records loaded
   **     from the CSV file into the staging table.
-  **  2.1. If the file was not found, report error and return with status FALSE (failed).
-  **  3. Validate the data in IMPORTCSV matching FILEID.
-  **  3.1. Set field KEY_VALUE in IMPORTCSV to a unique value, that identifies the order, in this 
+  **  3.1. If the file was not found, report error and return with status FALSE (failed).
+  **  4. Validate the data in IMPORTCSV matching FILEID. Empty files are rejected by LOAD_CSV.
+  **     Reject files containing no order data (including header-only files).
+  **  4.1. Set field KEY_VALUE in IMPORTCSV to a unique value, that identifies the order, in this 
   **       case it  will be the first field in the CSV file, ORDREF
-  **  3.2. Record all validation errors found in the IMPORTERROR table. Include KEY_VALUE field as a reference.
-  **  4. If data fails validation:
-  **  4.1. Delete the data from the IMPORTCSV staging table.
-  **  4.2. Move the CSV file to the error directory.
-  **  4.3. Return with status FALSE (failed).
-  **  5. If data passes validation:
-  **  5.1. Insert data into the ORD and ITEM tables.
-  **  5.2. Delete old error messages from the IMPORTERROR table for the orders successfully imported,
+  **  4.2. Record all validation errors found in the IMPORTERROR table. Include KEY_VALUE field as a reference.
+  **  5. If data fails validation:
+  **  5.1. Delete staging rows for this FILEID; check the result and raise on failure.
+  **  5.2. Attempt to move the CSV file to the error directory; recover manually if this fails.
+  **  5.3. Return with status FALSE (failed).
+  **  6. If data passes validation:
+  **  6.1. Insert data into the ORD and ITEM tables.
+  **  6.2. Delete old error messages from the IMPORTERROR table for the orders successfully imported,
   **       using the KEY_VALUE column of IMPORTCSV.
-  **  5.3. Delete the data from the IMPORTCSV staging table.
-  **  5.4. Move the CSV to the processed directory.
-  **  5.5. Return with status TRUE (succeeded).
-  **  5.6. If an error occurs during this process:
-  **  5.6.1. Rollback data to savepoint before data was loaded into staging table.
-  **  5.6.2. Log error in APPLOG, IMPORTERROR.
-  **  5.6.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
-  **  5.6.4. Return with status FALSE (failed).
+  **  6.3. Delete staging rows for this FILEID; check the result and raise on failure.
+  **  6.4. Move the CSV to the processed directory; propagate any archive move failure.
+  **  6.5. Return with status TRUE (succeeded).
+  **  7. If an unexpected error occurs during loading, validation or import:
+  **  7.1. Rollback data to savepoint before data was loaded into staging table.
+  **  7.2. Log error in APPLOG, IMPORTERROR.
+  **  7.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
+  **  7.4. Return with status FALSE (failed).
   **
   ** Commit - Transaction Processing:
   **  The PL/SQL program does not commit data. This is handled by the calling application.
   **  If validation failed:
+  **    Delete staging rows rather than roll back, so validation diagnostics can be retained.
   **    Errors are logged in table IMPORTERROR pending commit. 
-  **    Data in the staging table IMPORTCSV is marked for deletion.
+  **    Staging rows for this FILEID are deleted, pending commit.
   **    Control returns to the caller with a value FALSE (failed).
   **  If validation succeeded:
-  **    There are no rows in the IMPORTERROR table as all data was valid.
+  **    Previous errors matching the imported KEY_VALUE values are deleted; unrelated errors may remain.
   **    Rows are inserted into the ORD and ITEM tables.
-  **    Data in the staging table IMPORTCSV is marked for deletion.
+  **    Staging rows for this FILEID are deleted, pending commit.
   **    Control returns to the caller with a value TRUE (succeeded).
-  **    If an error occurs after validation:
+  **    If an unexpected import error occurs:
   **      A ROLLBACK is issued and the data rolls back to the state at the savepoint before data was 
   **      loaded into the staging table.
-  **      An error is logged in APPLOG.
+  **      Failure diagnostics are recorded in APPLOG and IMPORTERROR after rollback.
   **      Control returns to the caller with a value FALSE (failed).
   **  The calling application:
   **    Explicitly commits success or retained diagnostics after a handled failure.
   **    Rolls back unhandled failures before recording diagnostics.
-  **    Reports the status of the import process
+  **    Returns SQL*Plus status 0 on success or 1 on failure; exits with explicit status and ROLLBACK.
+  **  Filesystem operations are not rolled back by Oracle. The archive move precedes COMMIT;
+  **  verify both the database and file location before retrying an uncertain outcome.
   **
   ** CSV FILE
   ** Header 
@@ -230,28 +247,35 @@ CREATE OR REPLACE PACKAGE import AS
   **   Product ID         Number  6               ITEM.PRODID
   **   Order Qty          Number  8               ITEM.QTY
   **
+  ** Validation: ORDREF must be non-blank, fit ORD.ORDREF and not already exist on ORD.
+  ** Order and ship dates are mandatory; ship date must be on or after order date.
+  ** Commission may be NULL or fit the one-byte COMMPLAN column; A-Z is not explicitly enforced.
+  ** Customer and product must exist; quantity must be a whole number from 1 to 99999999.
+  **
   ** Input data: IMPORTCSV 
   **  The IMPORTCSV table may contain data for 1 or more orders,each with 1 or more
   **  associated items.
   **  The ORD header data is duplicated for each item. Lines for an order must be contiguous
-  **  and their header values must agree.
+  **  and their header values must agree. These are input requirements, not explicitly validated.
+  **  Header values are taken from the first data row of each order group.
   **  Each order in the import file is uniquely identified by the first field
-  **  "Order Ref". 
+  **  "Ord Ref". 
   **
   ** TABLES
   ** ORD Table 
-  **  The trigger INSERT_ORD uses sequence ORDID_SEQ to generate a value for ORDID for each new order
+  **  ORD_IMP explicitly obtains ORDID from ORDID_SEQ.NEXTVAL at each change of ORDREF.
   **  CUSTID must reference a row on the CUSTOMER table 
-  **  TOTAL must be calculated as a sum of ITEM.ITEM_TOT
+  **  TOTAL is calculated as the sum of ITEM.ITEMTOT.
   **  Store the original order reference from the CSV file in the column ORDREF
   **
   ** ITEM table
   **  The primary key is ORDID from ORD plus ITEMID
   **  Generate the ITEMID as a sequential number starting at 1 for each order
   **  PRODID must reference a row on the PRODUCT table
-  **  Lookup the current price on the PRICE table. Find the correct value of STDPRICE for the product,
-  **  it must have a start date on or after the current date, and an end date after today's date.
-  **  ITEMTOT is calculated as STDPRICE * QTY. Note that this contravenes 3rd normal form.
+  **  ORDERRP.CURRENTPRICE returns MAX(STDPRICE) for the product where STARTDATE <= SYSDATE
+  **  and ENDDATE is NULL or >= SYSDATE; returns 0 if no price is found or an error occurs.
+  **  Store the returned price in ACTUALPRICE; ITEMTOT is calculated from ACTUALPRICE * QTY.
+  **  ITEMTOT and ORD.TOTAL are NUMBER(8,2); overflow causes import failure.
   **
   **
   ** IN
@@ -259,7 +283,7 @@ CREATE OR REPLACE PACKAGE import AS
   ** RETURN
   **   BOOLEAN   Returns TRUE if all data imported successfully, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected exceptions escaping the function are handled by the calling SQL script.
   */
   FUNCTION ord_imp (
     p_filename IN VARCHAR2
@@ -276,61 +300,72 @@ CREATE OR REPLACE PACKAGE import AS
   ** EXPORT.STATS_EXPORT, or the companion application's Print Results text file.
   **
   ** User Guide:
-  ** 1. Copy a CSV file in the format described below to the import directory DATA/RECEIVED
-  ** 2. Run import_stats in the com APP_HOME/com directory.
-  ** 3. Check DATA_IN/PROCESSED or DATA_IN/ERROR. A file left in DATA_IN requires investigation.
-  ** 4. Run SQL report import_errors to check the import error log.
-  ** 5. If the CSV data was processed OK, the data will be in the tables as described below.
+  ** 1. Copy a complete CSV file (STATS*.CSV) with a unique filename to DATA_HOME/RECEIVED.
+  ** 2. Run import_stats from APP_HOME/com; check the batch ERRORLEVEL (0 or 1).
+  ** 3. Check DATA_HOME/DATA_IN/processed or DATA_HOME/DATA_IN/error.
+  **    A file left in DATA_IN requires investigation; it is not retried automatically.
+  ** 4. Check APPLOG and the import_errors SQL report for diagnostics.
+  ** 5. Verify the committed data and file location. Before resubmission, confirm that no data
+  **    from the file was committed; retain a backup and use a new unique filename.
   **
   ** The csv file containing the data must be in the import directory DATA_IN.
   **
   ** This function operates as follows:
-  **  1. Calls the package function UTIL_FILE.LOAD_CSV to load data from a CSV file into the 
+  **  1. Set savepoint before_load_csv before loading the file.
+  **  2. Calls the package function UTIL_FILE.LOAD_CSV to load data from a CSV file into the 
   **     IMPORTCSV staging table. 
-  **  2. The load_csv function returns an integer FILEID, which identifies the group of records loaded
+  **  3. The load_csv function returns an integer FILEID, which identifies the group of records loaded
   **     from the CSV file into the staging table.
-  **  2.1. If the file was not found, report error and return with status FALSE (failed).
-  **  3. Validate the data in IMPORTCSV matching FILEID.
-  **  3.1. Set field KEY_VALUE in IMPORTCSV to a unique value, that identifies the data, in this 
-  **       case it  will be the CSV header record field Project Description.
-  **  3.2. Record all validation errors found in the IMPORTERROR table. Include KEY_VALUE field as a reference.
-  **  4. If data fails validation:
-  **  4.1. Delete the data from the IMPORTCSV staging table.
-  **  4.2. Move the CSV file to the error directory.
-  **  4.3. Return with status FALSE (failed).
-  **  5. If data passes validation:
-  **  5.1. Insert data into the STATS_PROJECT and STATS_DATA tables.
-  **  5.2. Delete old error messages from the IMPORTERROR table for the data successfully imported,
+  **  3.1. If the file was not found, report error and return NULL (failed).
+  **  4. Validate the data in IMPORTCSV matching FILEID. Empty files are rejected by LOAD_CSV.
+  **     Require a PROJECT header before observations and at least one observation per project.
+  **  4.1. Set KEY_VALUE on header and observation rows to the first 30 characters of the
+  **       project description. This is an error-reporting key, not a unique project ID.
+  **  4.2. Record all validation errors found in the IMPORTERROR table. Include KEY_VALUE field as a reference.
+  **  5. If data fails validation:
+  **  5.1. Delete staging rows for this FILEID; check the result and raise on failure.
+  **  5.2. Attempt to move the CSV file to the error directory; recover manually if this fails.
+  **  5.3. Return NULL (failed).
+  **  6. If data passes validation:
+  **  6.1. Insert data into the STATS_PROJECT and STATS_DATA tables.
+  **  6.2. Delete old error messages from the IMPORTERROR table for the data successfully imported,
   **       using the KEY_VALUE column of IMPORTCSV.
-  **  5.3. Delete the data from the IMPORTCSV staging table.
-  **  5.4. Move the CSV to the processed directory.
-  **  5.5. Return with status TRUE (succeeded).
-  **  5.6. If an error occurs during this process:
-  **  5.6.1. Rollback data to savepoint before data was loaded into staging table.
-  **  5.6.2. Log error in APPLOG, IMPORTERROR.
-  **  5.6.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
-  **  5.6.4. Return with status FALSE (failed).
+  **  6.3. Delete staging rows for this FILEID; check the result and raise on failure.
+  **  6.4. Move the CSV to the processed directory; propagate any archive move failure.
+  **  6.5. Return the tb_project collection of generated project IDs (succeeded).
+  **  7. If an unexpected error occurs during loading, validation or import:
+  **  7.1. Rollback data to savepoint before data was loaded into staging table.
+  **  7.2. Log error in APPLOG, IMPORTERROR.
+  **  7.3. Attempt to move the CSV file to the error directory; if the move fails, recover manually.
+  **  7.4. Return NULL (failed).
   **
   ** Commit - Transaction Processing:
   **  The PL/SQL program does not commit data. This is handled by the calling application.
   **  If validation failed:
+  **    Delete staging rows rather than roll back, so validation diagnostics can be retained.
   **    Errors are logged in table IMPORTERROR pending commit. 
-  **    Data in the staging table IMPORTCSV is marked for deletion.
-  **    Control returns to the caller with a value FALSE (failed).
+  **    Staging rows for this FILEID are deleted, pending commit.
+  **    Control returns to the caller with NULL (failed).
   **  If validation succeeded:
-  **    There are no rows in the IMPORTERROR table as all data was valid.
+  **    Previous errors matching the imported KEY_VALUE values are deleted; unrelated errors may remain.
   **    Rows are inserted into the STATS_PROJECT and STATS_DATA tables.
-  **    Data in the staging table IMPORTCSV is marked for deletion.
-  **    Control returns to the caller with a value TRUE (succeeded).
-  **    If an error occurs after validation:
+  **    Staging rows for this FILEID are deleted, pending commit.
+  **    Control returns to the caller with the tb_project collection of generated project IDs (succeeded).
+  **    If an unexpected import error occurs:
   **      A ROLLBACK is issued and the data rolls back to the state at the savepoint before data was 
   **      loaded into the staging table.
-  **      An error is logged in APPLOG.
-  **      Control returns to the caller with a value FALSE (failed).
+  **      Failure diagnostics are recorded in APPLOG and IMPORTERROR after rollback.
+  **      Control returns to the caller with NULL (failed).
   **  The calling application:
-  **    Explicitly commits success or retained diagnostics after a handled failure.
+  **    IMPORT_STATS.SQL logs every generated project ID with the filename and commits
+  **    the imported data before calculating statistics and exporting reports.
+  **    On NULL, commits retained diagnostics and cleanup.
   **    Rolls back unhandled failures before recording diagnostics.
-  **    Reports the status of the import process
+  **    Returns SQL*Plus status 0 on success, 1 on import failure, or 2 when committed
+  **    project data has incomplete calculation/export. The batch aggregates failures to 1.
+  **    Recover output for existing project IDs; do not re-import committed projects.
+  **  Filesystem operations are not rolled back by Oracle. The archive move precedes COMMIT;
+  **  verify both the database and file location before retrying an uncertain outcome.
   **
   ** Raw-data CSV file
   ** For interchange with the companion C++ Statistics application, use
@@ -345,6 +380,8 @@ CREATE OR REPLACE PACKAGE import AS
   ** record with the project description, followed by 1 or more body records containing 
   ** statistics data.
   **
+  ** Headers are recognised by the first seven characters, PROJECT, ignoring case.
+  **
   ** Header Record
   **   Field              Type    Size            Description
   **   ========================================================================
@@ -354,7 +391,7 @@ CREATE OR REPLACE PACKAGE import AS
   ** Body Record (1 to N records per header)
   **   ========================================================================
   **   Data Description   Char                    STATS_DATA.DESCRIPTION
-  **   Data               Char                    STATS_DATA.STATS_VALUE
+  **   Data               Number                  STATS_DATA.STATS_VALUE (not NULL)
   **
   **  e.g.
   **    PROJECT,PL/SQL Exam Results
@@ -375,10 +412,10 @@ CREATE OR REPLACE PACKAGE import AS
   ** IN
   **   p_filename      - Name of file being imported
   ** RETURN
-  **   NUMBER   t_project_id_tbl table of project_id listing all imported projects, 
-  **            NUll if import fails
+  **   tb_project   Collection of newly generated STATS_PROJECT_ID values;
+  **                NULL on handled import failure.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected exceptions escaping the function are handled by the calling SQL script.
   */
   FUNCTION stats_imp (
     p_filename IN VARCHAR2

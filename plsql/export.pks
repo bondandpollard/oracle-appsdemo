@@ -26,6 +26,7 @@ CREATE OR REPLACE PACKAGE export AS
   ** 29/11/2026       Ian Bond            Use ungrouped, dot-decimal numeric fields in CSV exports.
   ** 29/11/2026       Ian Bond            Document raw-data interchange and report CSV formats;
   **                                      identify the companion C++ Statistics GitHub repository.
+  ** 05/12/2026       Ian Bond            Correct export documentation (comments only).
   */
   
  
@@ -85,7 +86,9 @@ CREATE OR REPLACE PACKAGE export AS
   ** are not retained. For project data interchange use PROJECT_STATS_DATA.
   **
   ** The CSV file is created in DATA_HOME/data_out
-  ** File name: stats_[name]_YYYYMMDD_HH24MISS.csv
+  ** File name: stats_[tag]_YYYYMMDD_HH24MISS.csv
+  ** The tag is derived from p_name: retain letters, digits and spaces,
+  ** truncate to 15 characters and trim spaces (notag if the filtered name is NULL).
   **
   ** The CSV contains:
   **  Header info is the name passed in p_name
@@ -93,10 +96,12 @@ CREATE OR REPLACE PACKAGE export AS
   **  Statistics calculated from frequency table
   ** Numeric statistics use ten decimal places, a full stop and no grouping
   ** separators; counts are integers. Undefined values are empty fields.
+  ** If the frequency table is NULL, the file contains an error message instead
+  ** of the statistics; its filename is still returned if written successfully.
   **
   ** IN
   **   p_stats_result           - Record containing stats and frequency table
-  **   p_name                   - Name to include in CSV file head, used to name file
+  **   p_name                   - Name to include in CSV file header, used to derive filename tag
   **   p_pct                    - Optional percentile, number from 0 to 1 inclusive, default 0.5
   **
   ** RETURN
@@ -131,6 +136,8 @@ CREATE OR REPLACE PACKAGE export AS
   **  Statistics calculated from frequency table
   ** Numeric statistics use ten decimal places, a full stop and no grouping
   ** separators; counts are integers. Undefined values are empty fields.
+  ** If the frequency table is NULL, the file contains an error message instead
+  ** of the statistics; its filename is still returned if written successfully.
   **
   ** IN
   **   p_project_id             - Primary key identifying project data to export
@@ -165,9 +172,9 @@ CREATE OR REPLACE PACKAGE export AS
   ** File name: stats_data_[Project ID]_YYYYMMDD_HH24MISS.csv
   **
   ** CSV file format
-  ** For each project, there will be a group of records consisting of a header
-  ** record with the project description, followed by 1 or more body records containing 
-  ** statistics data.
+  ** One header record with the project description, followed by one body
+  ** record per stored observation. At least one observation is required for
+  ** re-import; an existing project with no observations exports only a header.
   **
   ** Header Record
   **   Field              Type    Size            Description

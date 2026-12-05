@@ -7,18 +7,24 @@ REM
 REM DESCRIPTION
 REM   Import statistics data from CSV file into Oracle database.
 REM
-REM   Search the received directory for CSV files named stats.
+REM   Recursively search %DATA_HOME%\RECEIVED for STATS*.CSV files.
 REM   For each CSV file found:
-REM     Copy the CSV file to the DATA_IN import directory.
-REM     Execute a PL/SQL function to validate the data and process as:
-REM       If no errors:
-REM         Load data into STATS_PROJECT and STATS_DATA.
-REM         Move the CSV file to the processed directory, commit and export statistics.
-REM       Else if errors found:
-REM         Log all errors in the table IMPORTERROR, recording the filename, error message, data, user, date and time.
-REM         Move the CSV file to the error directory.
-REM     Remove the received file after successful copying, before invoking SQL*Plus.
-REM     Retain unresolved files for manual recovery and report failures.
+REM     Reject filename collisions in DATA_IN, processed and error.
+REM     Copy the file to DATA_IN and check the copy status and existence.
+REM     Delete the received copy and check it has been removed before processing.
+REM     Invoke SQL*Plus to run IMPORT_STATS.SQL:
+REM       Validate the staged data and record validation errors in IMPORTERROR.
+REM       If successful:
+REM         Load data into STATS_PROJECT and STATS_DATA, move the file to processed,
+REM         log the new project IDs, commit and generate statistics reports.
+REM       If the import fails:
+REM         Retain diagnostics and attempt to move a rejected file to error.
+REM     Report failures and continue with the remaining files.
+REM     Retain unresolved files for manual recovery.
+REM     SQL*Plus status 2 indicates committed import with incomplete output.
+REM     Check the commit status and recover output using logged project IDs.
+REM     Do not re-import committed projects.
+REM   Batch exit status: 0 if no failures detected; 1 if any failure detected.
 REM
 REM ---------------------------------------------------------------------------------------
 REM MODIFICATION HISTORY
@@ -27,6 +33,7 @@ REM Date         Name          Description
 REM ---------------------------------------------------------------------------------------
 REM 10/03/2026   Ian Bond      Created script
 REM 28/11/2026   Ian Bond      Check copy, prevent filename collisions and return import status.
+REM 05/12/2026   Ian Bond      Update description to reflect existing processing and exit status.
 
 SETLOCAL DisableDelayedExpansion
 REM Set the application environment variables

@@ -10,12 +10,12 @@ CREATE OR REPLACE PACKAGE BODY import AS
   **
   ** Delete old error messages from the IMPORTERROR table
   ** where the KEY_VALUE of the successfully imported data on IMPORTCSV
-  ** matches the KEY_VALUE on IMPORTERROR
+  ** matches the KEY_VALUE on IMPORTERROR. Matching is by key only, not filename.
   **
   ** IN
   **   p_fileid         - Identifies CSV file being imported
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Deletion errors are logged and re-raised.
   */
   PROCEDURE delete_error (
     p_fileid IN importcsv.fileid%TYPE
@@ -53,21 +53,19 @@ CREATE OR REPLACE PACKAGE BODY import AS
   ** import_error - record data import validation errors
   **
   ** Write error messages to the IMPORTERROR table.
-  ** This table is used to record all data import validation 
-  ** errors.
+  ** This table records validation errors and other import failure diagnostics.
+  ** The caller controls the final transaction.
   ** KEY_VALUE is used to delete old error messages when the 
   ** associated data has been successfully imported.
   **
   ** IN
   **   p_filename    - Name of file being imported
   **   p_rec         - Data that failed validation
-  **   p_message     - Validation error message
+  **   p_message     - Import error message
   **   p_key_value   - Identifies the data being imported e.g. ORDREF for orders
   **   p_sqlerrm     - SQLERRM error message  
-  ** OUT
-  **   <p2>         - <describe use of p2>
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Insertion errors are logged in APPLOG.
   */
   PROCEDURE import_error (
     p_filename  IN VARCHAR2,
@@ -114,7 +112,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
   ** RETURN
   **   BOOLEAN   Returns TRUE if all validated OK, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected validation errors are logged and FALSE is returned.
   */
   FUNCTION demo_valid (
     p_fileid IN importcsv.fileid%TYPE
@@ -171,8 +169,8 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- Update the KEY_VALUE field of IMPORTCSV with the value of ENTRY_DATE. 
       -- The KEY_VALUE field will also be recorded on the IMPORTERROR table,
       -- so that it can be used to find and delete old error messages when data with the matching value are successfully imported.
-      -- Note that the error messages for duplicate or invalid ENTRY_DATE will remain in the IMPORTERROR table,
-      -- as there cannot be a successful import. These error messages will need to be deleted manually.
+      -- ENTRY_DATE is not required to be unique. Errors for unmatched or NULL keys may remain
+      -- after a successful import and may require manual cleanup.
       BEGIN
         l_key_value := l_f_entry_date;
         UPDATE importcsv
@@ -249,10 +247,11 @@ CREATE OR REPLACE PACKAGE BODY import AS
   **
   ** IN
   **   p_fileid      - Identifies file being imported
+  **   p_filename    - Filename for reporting files with no order records
   ** RETURN
   **   BOOLEAN   Returns TRUE if all validated OK, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected validation errors are logged and FALSE is returned.
   */
   FUNCTION ord_valid (
     p_fileid IN importcsv.fileid%TYPE,
@@ -335,8 +334,8 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- Update the KEY_VALUE field of IMPORTCSV with the value of ORDREF. 
       -- The KEY_VALUE field will also be recorded on the IMPORTERROR table,
       -- so that it can be used to find and delete old error messages when orders with the matching ORDREF are successfully imported.
-      -- Note that the error messages for duplicate ORDREF or invalid ORDREF will remain in the IMPORTERROR table,
-      -- as there cannot be a successful import. These error messages will need to be deleted manually.
+      -- Errors for keys that do not match successfully imported data may remain in IMPORTERROR
+      -- and may require manual cleanup.
       BEGIN
       
         IF TRIM(l_f_ordref) IS NULL THEN
@@ -392,7 +391,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       END;
 
       -- ORDREF check that an order with this reference does not already exist.
-      -- Use the full CSV ORDREF field value, as if it's too long it will be truncated and give a false duplicate error.
+      -- Use the full CSV ORDREF field value; assignment to l_ordref can fail if it is too long.
       -- NB: This should be a table constraint on ORD.
       BEGIN
         SELECT DISTINCT
@@ -442,7 +441,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
       END;
 
-      -- COMMPLAN validation (single char)
+      -- COMMPLAN validation: NULL or a value fitting the one-byte column; A-Z is not explicitly enforced.
       BEGIN
         l_commplan := l_f_commplan;
       EXCEPTION
@@ -539,7 +538,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
       END;
 
-      -- QTY validation
+      -- QTY validation: non-NULL whole number from 1 to 99999999.
       BEGIN
         l_qty := to_number(l_f_qty);
         IF l_qty IS NULL OR l_qty <= 0 OR l_qty > 99999999 OR l_qty <> TRUNC(l_qty) THEN
@@ -587,7 +586,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
   ** RETURN
   **   BOOLEAN   Returns TRUE if all validated OK, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected validation errors are logged and FALSE is returned.
   */
   FUNCTION stats_valid (
     p_fileid IN importcsv.fileid%TYPE
@@ -642,7 +641,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
     FOR r_csv IN csv_cur(p_fileid) LOOP
       l_current_csv := r_csv.csv_rec; -- Current csv_rec for error reporting
       l_filename := r_csv.filename;
-      l_first_field := UPPER(SUBSTR(r_csv.csv_rec,1,7)); -- Check first field to detect header 
+      l_first_field := UPPER(SUBSTR(r_csv.csv_rec,1,7)); -- Check first seven characters to detect header
       IF l_first_field = lc_header_id THEN
         -- Validate header record and ensure the preceding project has data.
         IF l_project_seen AND l_project_rows = 0 THEN
@@ -659,8 +658,8 @@ CREATE OR REPLACE PACKAGE BODY import AS
         -- Update the KEY_VALUE field of IMPORTCSV with the truncated value of PROJECT DESCRIPTION from importcsv header record. 
         -- The KEY_VALUE field will also be recorded on the IMPORTERROR table,
         -- so that it can be used to find and delete old error messages when data with the matching value are successfully imported.
-        -- Note that the error messages for duplicate or invalid KEY_VALUE (PROJECT DESC) will remain in the IMPORTERROR table,
-        -- as there cannot be a successful import. These error messages will need to be deleted manually.
+        -- The truncated project description is an error-reporting key, not a unique project ID.
+        -- Errors for unmatched or NULL keys may remain and may require manual cleanup.
         BEGIN
           l_key_value := SUBSTR(l_project_desc, 1, 30); -- IMPORTCSV.KEY_VALUE is VARCHAR2(30)
           UPDATE importcsv
@@ -852,7 +851,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
     util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename,
                           p_raise_on_error => TRUE);
 
-    -- Import completed without errors
+    -- Import and archive move completed; the caller must commit the database changes.
     l_result := true;
     RETURN l_result;
   EXCEPTION
@@ -865,7 +864,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- CSV data failed validation
       -- Log the error but do not rollback because we need to keep the validation error messages inserted into IMPORTERROR
       util_admin.log_message('Invalid data importing file ' || p_filename, sqlerrm, 'IMPORT.DEMO_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN false;
     WHEN OTHERS THEN
@@ -874,7 +873,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- Report the error
       import_error(p_filename, rec_current_csv, 'IMPORT.DEMO_IMP Unexpected error. Import failed.', NULL, sqlerrm);
       util_admin.log_message('Unexpected error importing file ' || p_filename, sqlerrm, 'IMPORT.DEMO_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN false;
   END demo_imp;
@@ -981,7 +980,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
 
         BEGIN
           -- Note there is a context switch to SQL engine, the shorthand variable assignment is the same as:
-          -- SELECT ordid_seq.NEXTVAL INTO l_next_ordid FROM dual;
+          -- SELECT ordid_seq.NEXTVAL INTO l_ordid FROM dual;
           l_ordid := ordid_seq.NEXTVAL;
         EXCEPTION
           WHEN value_error THEN
@@ -995,7 +994,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
         -- Restart ITEMID numbering from 1
         l_itemid := 1;
         
-        -- Extract the order header fields from the CSV record
+        -- Extract the order header fields from the first CSV record of the order group.
         l_orderdate := to_date(util_string.get_field(r_csv.csv_rec, 2, lc_delim), 'DD/MM/YYYY');
 
         l_commplan := util_string.get_field(r_csv.csv_rec, 3, lc_delim);
@@ -1097,7 +1096,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
     util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename,
                           p_raise_on_error => TRUE);
 
-    -- Import completed without errors
+    -- Import and archive move completed; the caller must commit the database changes.
     l_result := true;
     RETURN l_result;
   EXCEPTION
@@ -1110,7 +1109,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- CSV data failed validation
       -- Log the error but do not rollback because we need to keep the validation error messages inserted into IMPORTERROR
       util_admin.log_message('Invalid data importing file ' || p_filename, sqlerrm, 'IMPORT.ORD_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN false;
     WHEN e_ordid_value_error THEN
@@ -1122,16 +1121,16 @@ CREATE OR REPLACE PACKAGE BODY import AS
       NULL, sqlerrm);
 
       util_admin.log_message('Maximum ORDID value exceeded importing file ' || p_filename, sqlerrm, 'IMPORT.ORD_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN false;
     WHEN OTHERS THEN
       -- Unexpected error so rollback to before the CSV data was loaded into the staging table
       ROLLBACK TO before_load_csv;
-      -- Report the error before executing the next command or you will lose the SQLERRM value
+      -- Record the unexpected import error after rolling back to the savepoint.
       import_error(p_filename, rec_current_csv, 'IMPORT.ORD_IMP Unexpected error. Order import failed.', NULL, sqlerrm);
       util_admin.log_message('Unexpected error importing file ' || p_filename, sqlerrm, 'IMPORT.ORD_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN false;
   END ord_imp;
@@ -1176,7 +1175,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
   BEGIN
     SAVEPOINT before_load_csv;
 
-    -- Load the order data into the staging table IMPORTCSV
+    -- Load the statistics data into the staging table IMPORTCSV
     l_fileid := util_file.load_csv(p_filename);
     IF l_fileid = -1 THEN
       RAISE e_file_not_found;
@@ -1253,7 +1252,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
     util_file.rename_file(gc_import_directory, p_filename, gc_import_processed_dir, p_filename,
                           p_raise_on_error => TRUE);
 
-    -- Import completed without errors, return table listing project_id imported
+    -- Return the collection of new project IDs; the caller commits before calculating and exporting statistics.
     RETURN tb_project_id;
   EXCEPTION
     WHEN e_file_not_found THEN
@@ -1265,7 +1264,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- CSV data failed validation
       -- Log the error but do not rollback because we need to keep the validation error messages inserted into IMPORTERROR
       util_admin.log_message('Invalid data importing file ' || p_filename, sqlerrm, 'IMPORT.STATS_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN NULL;
     WHEN OTHERS THEN
@@ -1274,7 +1273,7 @@ CREATE OR REPLACE PACKAGE BODY import AS
       -- Report the error
       import_error(p_filename, rec_current_csv, 'IMPORT.STATS_IMP Unexpected error. Import failed.', NULL, sqlerrm);
       util_admin.log_message('Unexpected error importing file ' || p_filename, sqlerrm, 'IMPORT.STATS_IMP', 'B', gc_error);
-      -- Move CSV file to error directory
+      -- Attempt to move CSV file to error directory; a failed move requires manual recovery.
       util_file.rename_file(gc_import_directory, p_filename, gc_import_error_dir, p_filename);
       RETURN NULL;
   END stats_imp;

@@ -78,7 +78,7 @@ CREATE OR REPLACE PACKAGE BODY export AS
     l_filename plsql_constants.filenamelength_t;
     l_rec plsql_constants.maxvarchar2_t;
   BEGIN
-    -- Create the CSV file named with prefix demo_ followed by data and time
+    -- Create the CSV file named with prefix demo_ followed by date and time
     l_filename := 'demo_'||to_char(SYSDATE,'YYYYMMDD_HH24MISS')||'.csv';
     l_file_id := utl_file.fopen(gc_export_directory, l_filename, 'W');
 
@@ -154,8 +154,8 @@ CREATE OR REPLACE PACKAGE BODY export AS
 
     -- Write data to CSV file
     -- Separate each field with a delimiter
-    -- Enclose strings in double quotes
-    --
+    -- Enclose selected text fields in double quotes; product description
+    -- is extracted separately and written without added quotes.
     OPEN ord_cur;
     LOOP
       FETCH ord_cur INTO rec_ord;
@@ -209,7 +209,7 @@ CREATE OR REPLACE PACKAGE BODY export AS
     utl_file.put_line(l_file_id,'"Name: "'||gc_delim||'"'||p_name||'"');
     
     IF p_stats_result.freq_tbl IS NULL THEN 
-      -- No stats data
+      -- No frequency table: write an error message; still return filename on successful export.
       utl_file.put_line(l_file_id,'ERROR: No statistics found.');
     ELSE
       -- Statistics data exists
@@ -255,7 +255,7 @@ CREATE OR REPLACE PACKAGE BODY export AS
     utl_file.put_line(l_file_id,'"Project ID: "'||gc_delim||l_id||gc_delim||'"Name: "'||gc_delim||'"'||l_proj_desc||'"');
   
     IF p_stats_result.freq_tbl IS NULL THEN 
-      -- No stats data
+      -- No frequency table: write an error message; still return filename on successful export.
       utl_file.put_line(l_file_id,'ERROR: No statistics found. Check data for project_id ' || l_id || ' in table STATS_DATA');
     ELSE
       -- Statistics data exists

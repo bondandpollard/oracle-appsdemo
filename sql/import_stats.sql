@@ -5,15 +5,27 @@
 ** NAME   : import_stats.sql
 **
 ** DESCRIPTION
-**   Call a PL/SQL package function to:
-**     Load statistics data from CSV file into the staging table IMPORTCSV
-**     Validate the data, recording all errors in table IMPORTERROR
-**     If no errors
-**       Load the imported data into the STATS_DATA table
-**       Move the CSV file to the processed directory
-**     Else if errors found
-**       Move the CSV file to the error directory
-**       Exit with an error status
+**   Call IMPORT.STATS_IMP with the CSV filename supplied as parameter 1.
+**   The function loads the file into IMPORTCSV and validates the data,
+**   recording validation errors in IMPORTERROR.
+**   On success, it loads the STATS_PROJECT and STATS_DATA tables, deletes matching old errors
+**   and staging rows, and moves the CSV file to the processed directory.
+**   If the function returns a non-NULL IMPORT.TB_PROJECT collection:
+**     Log the input filename and each new project ID, then commit the import.
+**     Calculate statistics and export a CSV report for each project.
+**   If the function returns NULL, log the failure and commit retained diagnostics
+**   and staging cleanup. The function attempts to move a failed file to the
+**   error directory if appropriate.
+**   On an unexpected exception, roll back pending changes and log and commit
+**   the diagnostic. An already committed import is not rolled back.
+**
+**   Import exit statuses:
+**     0 - Import committed and all statistics reports produced.
+**     1 - Import failed before commit.
+**     2 - Import committed but statistics output incomplete; use the logged
+**         project IDs to recover output. Do not re-import the file.
+**   SQL*Plus SQL and operating system errors exit with FAILURE and ROLLBACK.
+**   Transactions are finalised explicitly; EXIT does not commit pending changes.
 ** 
 **------------------------------------------------------------------------------------------------------------------------------
 ** MODIFICATION HISTORY
@@ -29,6 +41,7 @@
 **                            (import OK, table of new projects returned).
 **                            Do not rely on SQL*Plus EXITCOMMIT parameter being set to ON.
 ** 28/11/2026   Ian Bond      Explicit transaction and exit status; distinguish import from output failure.
+** 05/12/2026   Ian Bond      Update description to reflect current import and exit status handling.
 */
 
 SET SERVEROUTPUT ON
