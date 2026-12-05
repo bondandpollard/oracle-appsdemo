@@ -3,7 +3,7 @@ CREATE OR REPLACE PACKAGE plsql_types AS
   ** (c) Bond and Pollard Ltd 2022
   ** This software is free to use and modify at your own risk.
   ** 
-  ** Module Name   : plsql_numeric_types
+  ** Module Name   : plsql_types
   ** Description   : Define common types shared by packages here.
   ** 
   **------------------------------------------------------------------------
@@ -12,6 +12,7 @@ CREATE OR REPLACE PACKAGE plsql_types AS
   ** Date             Name                Description
   **------------------------------------------------------------------------
   ** 13/05/2026       Ian Bond            Program created
+  ** 05/12/2026       Ian Bond            Correct module name in comment header.
   */
  
   

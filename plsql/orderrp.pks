@@ -13,6 +13,8 @@ CREATE OR REPLACE PACKAGE orderrp AS
   **------------------------------------------------------------------------
   ** 05/08/2022     Ian Bond              Program created
   ** 23/04/2026     Ian Bond              Comment added as test
+  ** 05/12/2026     Ian Bond              Clarify price selection and return values.
+  ** 05/12/2026     Ian Bond              Fix PRICEONDATE for open-ended future prices.
   **   
   */
 
@@ -40,15 +42,16 @@ CREATE OR REPLACE PACKAGE orderrp AS
   /*
   ** currentprice - return the current price of a product
   **
-  ** Returns the product price that is effective 
-  ** at the current date.
+  ** Returns the highest STDPRICE effective at SYSDATE.
+  ** A NULL ENDDATE is treated as SYSDATE.
   **
   ** IN
   **   p_prodid         - Product ID
   ** RETURN
-  **   NUMBER the current price of the product
+  **   NUMBER the current standard price, or 0 if no applicable price is found
+  **   or an exception occurs.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Exceptions are handled internally; returns 0.
   */
   FUNCTION currentprice ( 
     p_prodid IN NUMBER
@@ -57,16 +60,18 @@ CREATE OR REPLACE PACKAGE orderrp AS
   /*
   ** priceondate - return the product price effective at specified date
   **
-  ** Returns the product price that is effective 
-  ** at the specified date.
+  ** Returns the highest STDPRICE effective at the specified date.
+  ** A NULL ENDDATE indicates an open-ended price, including for future dates.
   **
   ** IN
   **   p_prodid         - Product ID
-  **   p_date           - Effective date of product price, default current date
+  **   p_date           - Effective date of product price; defaults to SYSDATE
+  **                      when omitted or NULL
   ** RETURN
-  **   NUMBER the price of the product
+  **   NUMBER the standard price, or 0 if no applicable price is found
+  **   or an exception occurs.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Exceptions are handled internally; returns 0.
   */
   FUNCTION priceondate ( 
     p_prodid IN NUMBER,
@@ -76,15 +81,16 @@ CREATE OR REPLACE PACKAGE orderrp AS
   /*
   ** minprice - return the minimum price of a product
   **
-  ** Returns the product's minimum price that is effective 
-  ** at the current date.
+  ** Returns the highest MINPRICE effective at SYSDATE.
+  ** A NULL ENDDATE is treated as SYSDATE.
   **
   ** IN
   **   p_prodid         - Product ID
   ** RETURN
-  **   NUMBER the minimum price of the product
+  **   NUMBER the applicable minimum price, or 0 if no applicable price is found
+  **   or an exception occurs.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Exceptions are handled internally; returns 0.
   */
   FUNCTION minprice ( 
     p_prodid IN NUMBER

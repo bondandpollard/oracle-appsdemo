@@ -5,14 +5,15 @@ CREATE OR REPLACE PACKAGE BODY util_numeric AS
   */
   
   /*
-  ** hex_valid - Check if a string contains a valid hexadecimal value.
+  ** hex_valid - Check unsigned hexadecimal digits after sign removal.
   **
   ** IN
-  **   p_hex                  - String containing hexadecimal value to be checked.
+  **   p_hex                  - Uppercase hexadecimal digits (without a sign).
   ** RETURN
-  **   BOOLEAN                - TRUE if valid HEX otherwise FALSE
+  **   BOOLEAN                - TRUE for a non-NULL string of digits 0-9 or A-F;
+  **                            FALSE for NULL, invalid characters or error.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected errors are logged and FALSE is returned.
   */
   FUNCTION hex_valid (
     p_hex    IN VARCHAR2
@@ -21,8 +22,12 @@ CREATE OR REPLACE PACKAGE BODY util_numeric AS
     v_valid BOOLEAN := TRUE;
     v_length INTEGER := 0;
     i INTEGER := 0;
-    c_valid_chars CONSTANT VARCHAR2(17) :='-0123456789ABCDEF';
+    c_valid_chars CONSTANT VARCHAR2(16) :='0123456789ABCDEF';
   BEGIN
+    -- HEXTODEC removes an optional leading minus sign before validation.
+    IF p_hex IS NULL THEN
+      RETURN FALSE;
+    END IF;
     v_length := length(p_hex);
     FOR i IN 1 .. v_length LOOP
       IF instr(c_valid_chars,substr(p_hex,i,1)) <= 0 THEN
@@ -86,7 +91,8 @@ CREATE OR REPLACE PACKAGE BODY util_numeric AS
   ** alpha_valid - Check if a string contains a valid alphabetic value.
   **
   ** IN
-  **   p_hex                    - String containing value to be checked.
+  **   p_alpha_str              - String containing value to be checked.
+  **   p_alpha_range            - Number of alphabetic characters in the range.
   ** RETURN
   **   BOOLEAN                  - TRUE if string contains only characters A to Z (or char at upper end of range) otherwise FALSE
   ** EXCEPTIONS
@@ -502,22 +508,29 @@ CREATE OR REPLACE PACKAGE BODY util_numeric AS
       RETURN NULL; 
   END factorial;
 
-  -- Factorial using recursion
+  -- Factorial using recursion, with 0! = 1 and 1! = 1.
   FUNCTION factorialr(
     p_number IN INTEGER
   ) 
   RETURN NUMBER 
   IS
   BEGIN
-    IF p_number <=1 THEN
-      RETURN p_number;
-    ELSE 
-      RETURN p_number * factorialr(p_number -1);
+    -- 84! exceeds the magnitude range of Oracle NUMBER.
+    IF p_number IS NULL OR p_number < 0 OR p_number > 83 OR p_number <> TRUNC(p_number) THEN
+      RAISE e_invalid_data;
+    END IF;
+    IF p_number <= 1 THEN
+      RETURN 1;
+    ELSE
+      RETURN p_number * factorialr(p_number - 1);
     END IF;
   EXCEPTION
+    WHEN e_invalid_data THEN
+      util_admin.log_message('Factorial requires a whole number from 0 to 83. Invalid value: ' || NVL(to_char(p_number),'NULL'), sqlerrm, 'UTIL_NUMERIC.FACTORIALR', 'S', gc_error);
+      RETURN NULL;
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected error.', sqlerrm, 'UTIL_NUMERIC.FACTORIALR', 'S', gc_error);
-    RETURN NULL;
+      RETURN NULL;
   END factorialr;
 
   FUNCTION sort_array (

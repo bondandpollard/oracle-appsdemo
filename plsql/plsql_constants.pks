@@ -4,7 +4,7 @@ CREATE OR REPLACE PACKAGE plsql_constants AS
   ** This software is free to use and modify at your own risk.
   ** 
   ** Module Name   : plsql_constants
-  ** Description   : Define your non table derived data types here
+  ** Description   : Common PL/SQL subtypes and constants shared by packages
   **
   ** Notes         : 
   **
@@ -20,6 +20,7 @@ CREATE OR REPLACE PACKAGE plsql_constants AS
   **------------------------------------------------------------------------
   ** 10/07/2022      Ian Bond             Program created
   ** 14/05/2026      Ian Bond             Add days of week
+  ** 05/12/2026      Ian Bond             Clarify comments
   */
 
   /*
@@ -36,7 +37,7 @@ CREATE OR REPLACE PACKAGE plsql_constants AS
   ** Constants
   */
   
-  -- Days of the week as numbers
+  -- Days of the week as numbers (Monday = 1, Sunday = 7)
   monday                 CONSTANT PLS_INTEGER                      :=1;
   tuesday                CONSTANT PLS_INTEGER                      :=2;
   wednesday              CONSTANT PLS_INTEGER                      :=3;
@@ -45,7 +46,7 @@ CREATE OR REPLACE PACKAGE plsql_constants AS
   saturday               CONSTANT PLS_INTEGER                      :=6;
   sunday                 CONSTANT PLS_INTEGER                      :=7;
   
-  -- Array dimensions
+  -- Maximum array size and file line size
   max_arraysize          CONSTANT PLS_INTEGER                      := 32767;
   max_linesize           CONSTANT PLS_INTEGER                      := 32767;
   
@@ -54,7 +55,7 @@ CREATE OR REPLACE PACKAGE plsql_constants AS
   severity_error         CONSTANT appseverity.severity%TYPE        := 'E'; -- Severity codes used in APPLOG and APPSEVERITY
   severity_warn          CONSTANT appseverity.severity%TYPE        := 'W'; -- Severity codes used in APPLOG and APPSEVERITY
   
-  -- File system directories
+  -- Oracle directory object names
   import_directory       CONSTANT plsql_constants.filenamelength_t := 'DATA_IN';
   import_error_dir       CONSTANT plsql_constants.filenamelength_t := 'DATA_IN_ERROR';
   import_processed_dir   CONSTANT plsql_constants.filenamelength_t := 'DATA_IN_PROCESSED';

@@ -86,6 +86,9 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** 14/05/2026       Ian Bond            Move search and stats functions to separate packagees, and reference common types in plsql_types.pks.
   ** 17/05/2026       Ian Bond            Add Fibonacci function.
   ** 29/11/2026       Ian Bond            Handle initialised empty arrays in array validation.
+  ** 05/12/2026       Ian Bond            Correct comments to reflect existing implementation.
+  ** 05/12/2026       Ian Bond            Correct recursive factorial base case and validate input.
+  ** 05/12/2026       Ian Bond            Reject malformed hexadecimal strings in HEXTODEC.
   */
  
   
@@ -146,15 +149,15 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** array_to_list
   **
   ** Convert an array of numbers to a string containing numbers separated by commas.
-  ** NULL values are excluded from the result.
+  ** NULL elements are represented by empty fields; comma positions are retained.
   **
   ** IN
-  **   p_array              - Array of numbers. Must not be null.
+  **   p_array              - Array of numbers. Must not be null or empty.
   **
   ** RETURN
   **   VARCHAR2             - String containing numbers separated by commas
   ** EXCEPTIONS
-  **   e_array_null         - Array is empty
+  **   e_array_null         - Null or empty array; handled internally, returns NULL.
   */
   FUNCTION array_to_list (
     p_array IN plsql_types.t_number_array
@@ -191,8 +194,10 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   **   NUMBER               - Is the decimal value of the specified base number
   ** EXCEPTIONS
   **   e_null_value         - p_number is NULL not allowed
-  **   e_invalid_data       - Log error if number passed contains characters other than 0 - 9, A - Z.
-  **   e_invalid_base       - Log error if number base passed not in range 1 to 16.
+  **   e_invalid_data       - Log error and return NULL if digits are invalid for the specified base.
+  **                          Digits are selected from 0-9 and A-F, case-insensitively;
+  **                          a leading minus sign is supported.
+  **   e_invalid_base       - Log error and return NULL if base is outside 1 to 16 or NULL.
   */
   FUNCTION basetodec (
     p_number IN VARCHAR2, 
@@ -217,12 +222,15 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** hextodec - Convert a hexadecimal string value to a decimal integer
   **
   ** IN
-  **   p_number              - Hexadecimal string to be converted to decimal
+  **   p_number              - One or more hexadecimal digits (0-9, A-F, case-insensitive),
+  **                           optionally preceded by a single minus sign.
   ** RETURN
-  **   NUMBER                - The decimal value of the Hexadecimal number
+  **   NUMBER                - Decimal value, or NULL for NULL input, invalid input or error.
   ** EXCEPTIONS
-  **   e_null_value          - p_number is NULL not allowed
-  **   e_invalid_data        - Log error if number passed contains characters other than 0 - 9, A - Z.
+  **   e_null_value          - Handled internally; returns NULL.
+  **   e_invalid_data        - Handled internally; logs an error and returns NULL for
+  **                           invalid digits, misplaced or repeated minus signs,
+  **                           or a minus sign without digits.
   */
   FUNCTION hextodec (
     p_number IN VARCHAR2
@@ -243,15 +251,19 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ) RETURN NUMBER;
 
   /*
-  ** factorialr - Calculate the factorial for a positive integer
+  ** factorialr - Calculate the factorial for a non-negative integer
   **
-  ** Calculate the factorial using a recursive function.
+  ** Calculate the factorial recursively, with 0! = 1 and 1! = 1.
+  ** The upper limit of 83 prevents overflow of Oracle NUMBER and excessive recursion.
+  ** Large results may be rounded to the precision of NUMBER.
   ** IN
-  **   p_number              - Positive integer
+  **   p_number              - Whole number from 0 to 83
   ** RETURN
-  **   NUMBER                - Factorial of p_number
+  **   NUMBER                - Factorial of p_number, or NULL on failure
   ** EXCEPTIONS
-  **   <exception_name1>     - <brief description>
+  **   e_invalid_data        - NULL, negative, fractional or out-of-range input;
+  **                           logged and handled internally, returning NULL.
+  **   Other errors          - Logged and handled internally, returning NULL.
   */
   FUNCTION factorialr (
     p_number IN INTEGER
@@ -262,7 +274,8 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   **
   ** 
   ** IN
-  **   p_array               - Array of numbers to sort
+  **   p_array               - Non-empty array of numbers without NULL elements;
+  **                           NULL comparisons do not establish a numeric sort order.
   **   p_order               - Sort sequence 'A' for Ascending (Default), all other values Descending
   ** RETURN
   **   t_number_array        - Array containing the sorted numbers
@@ -279,7 +292,7 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   **
   ** 
   ** IN
-  **   p_list                - String of numbers to sort, separated by commas
+  **   p_list                - String of non-NULL numbers to sort, separated by commas
   **   p_order               - Sort sequence 'A' for Ascending (Default), all other values Descending
   ** RETURN
   **   VARCHAR2              - String containing the sorted list of numbers
@@ -312,11 +325,12 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** NUM_TO_ALPHANUMERIC(53) returns 'BA'.
   ** 
   ** IN
-  **   p_number              - Positive integer to convert
+  **   p_number              - Positive whole number to convert; caller must ensure it is integral.
   ** RETURN
   **   VARCHAR2              - String containing the alphanumeric code
   ** EXCEPTIONS
-  **   e_invalid_data        - p_number must be an integer > 0
+  **   e_invalid_data        - Non-positive input is rejected; returns NULL.
+  **                           Fractional input is not explicitly validated.
   */
   FUNCTION num_to_alphanumeric (
     p_number IN NUMBER
@@ -437,7 +451,8 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   /*
   ** remove_duplicates_nosort_array 
   **
-  ** Remove duplicate values from an array without sorting it.
+  ** Remove duplicate and NULL values from an array without sorting it.
+  ** Retains the first occurrence of each non-NULL value.
   **
   ** IN
   **   p_array                - Array of numbers
@@ -455,7 +470,7 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   /*
   ** remove_duplicates_nosort_list 
   **
-  ** Remove duplicate values from an unsorted list of numbers separated by commas.
+  ** Remove duplicate and NULL values from an unsorted list of numbers separated by commas.
   **
   ** IN
   **   p_list                 - String containing list of comma separated numbers.
@@ -474,7 +489,8 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** remove_duplicates_array 
   **
   ** Remove duplicate values from an array.
-  ** Array is sorted into ascending sequence.
+  ** Array is sorted into ascending sequence before removing duplicates.
+  ** Supply an array without NULL elements to ensure correct sorting and deduplication.
   **
   ** IN
   **   p_array                - Array of numbers
@@ -493,7 +509,7 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** remove_duplicates_list 
   **
   ** Remove duplicate values from a list of numbers separated by commas.
-  ** The list is sorted into ascending sequence.
+  ** The list is sorted into ascending sequence. Supply a list without NULL elements.
   **
   ** IN
   **   p_list                 - String containing list of comma separated numbers.
@@ -609,7 +625,8 @@ CREATE OR REPLACE PACKAGE util_numeric AS
   ** fibonacci
   **
   ** Calculate the Fibonacci sequence, for the first N integers as specified in
-  ** p_number. Valid range is 0 to 45.
+  ** p_number. Valid range is 0 to 45. The sequence starts 0, 1, 1;
+  ** zero returns an initialised empty array. Out-of-range input returns NULL.
   **
   ** IN
   **   p_number               - Total number of values to calculate

@@ -16,7 +16,8 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
   **   p_instring         - Source string containing escaped chars
   **   p_replacewhat      - Escaped character string to be replaced
   ** RETURN
-  **   VARCHAR2  String with escaped characters replaced with ASCII equivalent
+  **   VARCHAR2  String with escaped characters replaced with ASCII equivalent.
+  **             Returns ERROR TEXTCONVERT if the replacement count exceeds 500.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -72,7 +73,8 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
   **   p_string         - Source string list of comma separated fields
   **   p_delimiter      - Delimiter separating fields in p_string
   ** RETURN
-  **   BOOLEAN          - TRUE if first char is a delimiter (first field is NULL)
+  **   BOOLEAN          - TRUE if first char is a delimiter or the input is NULL;
+  **                      FALSE otherwise, NULL on unexpected error
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -369,7 +371,7 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
     v_debug_msg applog.message%TYPE;
     v_debug_mode VARCHAR2(1) := gc_debug_mode;
   BEGIN
-    -- TRUE of first char of string is a delimiter, so first field is NULL.
+    -- TRUE if first char of string is a delimiter or the input is NULL.
     v_first_field_is_null := first_field_is_null(p_string, p_delimiter);
 
     -- Find the position of the delimiter that marks the start of the field
@@ -474,7 +476,7 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
         -- Last field in the string so no end delimiter found
         v_pos2 := LENGTH(p_string)+1;
       END IF;
-      -- Strip the double quotes from the start and end of the field
+      -- Trim spaces, then trim all double quotes from both ends of the field
       v_field := TRIM(c_quote FROM TRIM(substr(p_string, v_pos1, v_pos2 - v_pos1)));
     ELSE
       v_field := 'ERROR: Field not found';
@@ -538,6 +540,11 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
     v_debug_msg applog.message%TYPE;
     v_debug_mode VARCHAR2(1) := gc_debug_mode;
   BEGIN
+    -- Reject invalid delimiters before starting the loop.
+    IF p_delimiter IS NULL OR LENGTH(p_delimiter) <> 1 THEN
+      util_admin.log_message('Delimiter must be 1 character long.',NULL,'UTIL_STRING.COUNT_FIELDS','S',gc_error);
+      RETURN NULL;
+    END IF;
     IF first_field_is_null(p_string, p_delimiter) THEN 
       util_admin.log_message('DEBUG: FIRST FIELD IS NULL',NULL,v_debug_module,v_debug_mode,gc_info);
     END IF;
@@ -548,7 +555,12 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
       IF first_field_is_null(p_string,p_delimiter) THEN 
         util_admin.log_message('DEBUG: BEFORE delimiter_position v_pos=' || to_char(v_pos) || ' v_count=' || to_char(v_count),NULL,v_debug_module,v_debug_mode,gc_info);
       END IF;
-      v_pos := NVL(delimiter_position(p_string, 1, v_field_no, p_delimiter),length(p_string));
+      v_pos := delimiter_position(p_string, 1, v_field_no, p_delimiter);
+      -- NULL indicates a search error, not the end of the string.
+      -- Substituting the string length would prevent the loop from terminating.
+      IF v_pos IS NULL THEN
+        RETURN NULL;
+      END IF;
       IF v_pos <= 0 THEN 
         EXIT;
       END IF;
@@ -596,7 +608,7 @@ CREATE OR REPLACE PACKAGE BODY util_string AS
         -- the portion currently being searched and replaced
         npos := l_offset -1 + l_search_pos;
 
-        -- If what your are replacing is part of a longer word, don't put a space after the replacement string
+        -- Add a space if the following character is a space or there is no following character.
         IF substr(l_outstring,npos+LENGTH(p_replacewhat),1) <> ' ' THEN
           l_space := '';
         ELSE

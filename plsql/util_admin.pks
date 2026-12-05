@@ -20,6 +20,7 @@ CREATE OR REPLACE PACKAGE util_admin AS
   **                                        set Mode to X.
   ** 13/02/2026       Ian Bond              Amend log_message to provide verbose/brief message mode for screen output.
   ** 25/03/2026       Ian Bond              Amend format of log_message screen display text, move mode.
+  ** 05/12/2026       Ian Bond              Correct comments to reflect existing behaviour.
   */
  
 
@@ -46,14 +47,15 @@ CREATE OR REPLACE PACKAGE util_admin AS
   ** display on screen, or both.
   **
   ** Screen message format:
-  ** {Severity} from program {program name} at DD-MON-YYYY HH:MI:SS.FF SQLERRM is {SQLERRM} Message: {message text} {Log mode is [mode]}
+  ** {Severity description} from program {program name} at DD-MON-YYYY HH24:MI:SS.FF [Log mode is {mode}] SQLERRM is {SQLERRM} Message: {message text}
   **
   ** Parameters:
   **  All NULL                  : Blank line displayed on screen
-  **  Mode = 'X'                : Nothing displayed  
+  **  Mode = 'X'                : No message displayed or logged
   **  All except p_message NULL : message text only displayed on screen (verbose FALSE)
   **  Mode = 'F'                : message inserted into applog nothing displayed on screen
-  **  ELSE                      : message plus all other info displayed on screen (verbose TRUE) 
+  **  Mode = 'S' or 'B'         : Otherwise display verbose message
+  **  Invalid mode or severity values can produce screen diagnostics even in modes F and X.
   **
   ** Examples:
   **  util_admin.log_message('Hello World');                          -- Hello World
@@ -62,13 +64,16 @@ CREATE OR REPLACE PACKAGE util_admin AS
   **  util_admin.log_message('NOTHING DISPLAYED',NULL,NULL,'F',NULL); -- Mode F message inserted into APPLOG, nothing displayed
   **  util_admin.log_message('Hello World',NULL,NULL,NULL,'W');       -- Verbose warning message displayed
   **  
-  ** APPLOG data logged in table if p_mode is B or F:
+  ** APPLOG data logged in table if p_log_mode is B or F:
   **  message         : Text passed in p_message
   **  logged_at       : Date and time
   **  user_name       : Current user
-  **  applog_sqlerrm  : SQLERRM or text passed in p_sqlerrm
-  **  program_name    : Text passed in p_program_name
+  **  applog_sqlerrm  : Text passed in p_sqlerrm, or 'No SQLERRM' if NULL
+  **  program_name    : Text passed in p_program_name, or 'Not Named' if NULL
   **  severity        : I (info), W (warning), E (error)
+  **
+  ** APPLOG inserts are part of the caller's transaction.
+  ** This procedure does not commit or roll back.
   **
   ** IN
   **   p_message         - Message to display or write to the log 
@@ -78,14 +83,16 @@ CREATE OR REPLACE PACKAGE util_admin AS
   **                         F    = write message to log table
   **                         S    = display message on screen (default if mode NULL)
   **                         B    = both display message on screen and write to log table
-  **                         X    = Do nothing (turn message OFF e.g. when it is just for debugging and not currently needed)
+  **                         X    = Suppress the message (e.g. switch off debug messages)
+  **                       Mode uses the uppercase first character; invalid modes default to S.
   **   p_severity        - Indicates the severity of the message, validated on table appseverity:
   **                         I    = Information (default if severity NULL)
   **                         W    = Warning
   **                         E    = Error
+  **                       Severity uses the first character; invalid values default to I.
   ** OUT
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected errors are reported using DBMS_OUTPUT and normally not propagated.
   */
   PROCEDURE log_message (
       p_message         IN VARCHAR2 DEFAULT NULL,
@@ -102,9 +109,9 @@ CREATE OR REPLACE PACKAGE util_admin AS
   ** IN
   **   p_severity        - Severity code, e.g. I (info), W (warning), E (error)
   ** RETURN
-  **   VARCHAR2  Description of the severity level
+  **   VARCHAR2  Description of the severity level, or 'NOT FOUND' on a handled error.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Lookup errors are handled internally and reported using DBMS_OUTPUT.
   */
   FUNCTION severity_desc (
      p_severity         IN VARCHAR2
@@ -117,9 +124,9 @@ CREATE OR REPLACE PACKAGE util_admin AS
   **
   ** IN
   ** RETURN
-  **   VARCHAR2  Database user name
+  **   VARCHAR2  Current database user (USERENV.CURRENT_USER), or NULL on error.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Errors are handled internally.
   */ 
   FUNCTION get_user RETURN VARCHAR2;
   PRAGMA RESTRICT_REFERENCES (get_user, WNDS, WNPS);

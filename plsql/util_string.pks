@@ -21,6 +21,8 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** 17/02/2026       Ian Bond            Add functions list_to_array_str to convert a delimited string 
   **                                      to an array of string, and array_to_list_str to convert an 
   **                                      array of string into a comma separated list.
+  ** 05/12/2026       Ian Bond            Correct function documentation. Fix COUNT_FIELDS
+  **                                      termination on invalid delimiters or delimiter search errors.
   */
   
 
@@ -66,7 +68,7 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** NULL values are excluded from the result.
   **
   ** IN
-  **   p_string_array        - Array of strings
+  **   p_array_str           - Array of strings
   **
   ** RETURN
   **   VARCHAR2     String containing list of comma separated strings
@@ -80,8 +82,8 @@ CREATE OR REPLACE PACKAGE util_string AS
   /*
   ** list_to_array_str
   **
-  ** Convert a comma separated list of strings to an array strings.
-  ** NULL values are excluded from the result.
+  ** Convert a comma separated list of strings to an array of strings.
+  ** Each field occupies an array position, including fields whose extracted value is NULL.
   **
   ** IN
   **   p_list_str         - String containing comma separated list of strngs
@@ -98,7 +100,8 @@ CREATE OR REPLACE PACKAGE util_string AS
   /*
   ** delimiter_position - Return position of Nth delimiter in string
   **
-  ** Return the position within a string of the Nth delimiter from the start position.
+  ** Return the position of the Nth delimiter when p_start_position is 1.
+  ** When p_start_position is greater than 1, return the next qualifying delimiter.
   ** Ignore delimiters between a pair of double quotes.
   ** Fields that are delimited by quotes can contain quotes.
   ** Ignore spaces between fields and delimiters.
@@ -107,9 +110,9 @@ CREATE OR REPLACE PACKAGE util_string AS
   **   p_string           - Delimited string such as a CSV record "ABC",124,"Some text"
   **   p_start_position   - Start searching string at this position
   **   p_delim_position   - Indicate which delimiter to return e.g. Nth in string 
-  **   p_delimiter        - Delimiter character to search for
+  **   p_delimiter        - Single delimiter character to search for
   ** RETURN
-  **   NUMBER  Position of the delimiter in string, 0 if not found, -1 if error
+  **   NUMBER  Position of the delimiter in string, 0 if not found, NULL on handled error
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -130,16 +133,16 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** Ignore the delimiters within pairs of double quotes. 
   ** Strip double quotes from the start and end of the string.
   ** Example:
-  **   select get_field('field1;"field;;;2";"field"""3";field4',3,';') from dual;
+  **   select util_string.get_field('field1;"field;;;2";"field"""3";field4',3,';') from dual;
   ** Result:
-  **   field3"""3
+  **   field"""3
   **
   ** IN
   **   p_string        - String containing delimiter separated values 
   **   p_position      - Indicates which field to return, Nth in string
   **   p_delimiter     - Delimiter character used to separate fields
   ** RETURN
-  **   VARCHAR2  Nth field of the string
+  **   VARCHAR2  Nth field of the string, or NULL for an empty or missing field or handled error.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -163,7 +166,7 @@ CREATE OR REPLACE PACKAGE util_string AS
   **   p_delim_position - Which delimiter to find, Nth in string
   **   p_delimiter      - Delimiter character used to separate fields
   ** RETURN
-  **   NUMBER  Position of the Nth delimiter in the string. 0 if not found, -1 if error.
+  **   NUMBER  Position of the Nth delimiter in the string. 0 if not found, NULL on handled error.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -185,18 +188,18 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** Ignore the delimiters within pairs of double quotes. 
   ** Strip double quotes from the start and end of the string.
   ** Example:
-  **   select get_field('field1;"field;;;2";"field"""3";field4',3,';') from dual;
+  **   select util_string.get_field_nospace('field1;"field;;;2";"field"""3";field4',3,';') from dual;
   ** Result:
-  **   field3"""3
+  **   field"""3
   **
   ** IN
   **   p_string        - String containing delimiter separated values 
   **   p_position      - Indicates which field to return, Nth in string
   **   p_delimiter     - Delimiter character used to separate fields
   ** RETURN
-  **   VARCHAR2  Nth field of the string
+  **   VARCHAR2  Nth field of the string, or ERROR: Field not found if the preceding delimiter is missing.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Unexpected errors are logged and NULL is returned.
   */
   FUNCTION get_field_nospace(
     p_string    IN VARCHAR2, 
@@ -210,7 +213,8 @@ CREATE OR REPLACE PACKAGE util_string AS
   **
   ** Return best match for the delimiter used in string, as most frequently occuring
   ** of comma, semicolon or tab characters.
-  ** Tab is the default.
+  ** Tab is returned when neither comma nor semicolon has a strictly greater count
+  ** than both other candidates. Characters inside quoted fields are also counted.
   **
   ** IN
   **   p_string        - String containing fields separated by a delimiter
@@ -227,15 +231,18 @@ CREATE OR REPLACE PACKAGE util_string AS
   /*
   ** count_fields - Count number of fields in a delimited string
   **
-  ** Return the number of fields found in a delimited string
-  ** Count number of fields in a delimited string
+  ** Return the number of fields found in a delimited string.
+  ** The delimiter must be a single non-NULL character.
+  ** NULL input returns zero when the delimiter is valid.
   **
   ** IN
   **   p_string        - String containing fields separated by a delimiter
+  **   p_delimiter     - Single delimiter character (default comma)
   ** RETURN
-  **   NUMBER  Count of fields found separated by the delimiter
+  **   NUMBER  Count of fields, or NULL for an invalid delimiter or a handled error.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Invalid delimiters are logged. Unexpected errors are logged and NULL is returned.
+  **   If the delimiter search returns NULL, return NULL rather than continue counting.
   */
   FUNCTION count_fields(
     p_string    IN VARCHAR2, 
@@ -247,7 +254,8 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** replace - Replace all occurrences of one string within another
   **
   ** Replace all occurrences of substring within string.
-  ** This replicates the Oracle REPLACE function.
+  ** Unlike Oracle REPLACE, this implementation can alter surrounding spaces
+  ** and may append a space when replacing a match at the end of the string.
   **
   ** Note that this function must handle the new substring containing some or all of the 
   ** characters in the old substring. For example, if you replace "a" with "an" the function must not
@@ -283,7 +291,9 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** IN
   **   p_instring        - Original string containing escaped characters
   ** RETURN
-  **   VARCHAR2  Converted string containing ASCII formatting characters
+  **   VARCHAR2  Converted string containing ASCII formatting characters.
+  **             If more than 500 replacements of one escape sequence are required,
+  **             the private replacement function substitutes ERROR TEXTCONVERT.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -315,7 +325,8 @@ CREATE OR REPLACE PACKAGE util_string AS
   ** sort_list - Sort a list of comma separated values into ascending or descending order
   **
   **  Sort values in a comma separated list into either ascending or descending order of value.
-  **  This is a simple bubble sort.
+  **  The list is converted to an array and sorted by pairwise comparisons and swaps.
+  **  NULL elements are omitted when the array is converted back to a list.
   **
   ** IN
   **   p_string        - String containing a list of values separated by commas

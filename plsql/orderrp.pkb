@@ -53,7 +53,7 @@ CREATE OR REPLACE PACKAGE BODY orderrp AS
     FROM   price
     WHERE  prodid = p_prodid
     AND    startdate <= l_date
-    AND    NVL(enddate,SYSDATE) >= l_date;
+    AND    NVL(enddate,l_date) >= l_date;
     RETURN NVL(l_price,0);
   EXCEPTION
     WHEN OTHERS THEN

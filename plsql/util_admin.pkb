@@ -13,7 +13,7 @@ CREATE OR REPLACE PACKAGE BODY util_admin AS
   ** RETURN
   **   BOOLEAN  TRUE if the severity code is valid, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Invalid severity or lookup error is reported using DBMS_OUTPUT; returns FALSE.
   */ 
   FUNCTION severity_validate (
       p_severity        IN VARCHAR2
@@ -122,7 +122,7 @@ CREATE OR REPLACE PACKAGE BODY util_admin AS
           );
       END IF;
       IF l_mode IN ('S','B') THEN
-        -- Display log message on screen (node is Screen or Both)
+        -- Display log message on screen (mode is Screen or Both)
        
         -- Short or verbose message?
         IF verbose THEN

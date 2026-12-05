@@ -4,6 +4,12 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
   ** Private functions and procedures
   */
 
+  -- ISO weekday numbering: Monday = 1, Sunday = 7, independent of NLS_TERRITORY.
+  FUNCTION weekday_number(p_date IN DATE) RETURN NUMBER IS
+  BEGIN
+    RETURN TRUNC(p_date) - TRUNC(p_date, 'IW') + 1;
+  END weekday_number;
+
 
   /*
   ** Public functions and procedures
@@ -32,7 +38,7 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     v_weekend BOOLEAN := FALSE;
     v_day_no INTEGER := 0;
   BEGIN
-    v_day_no := to_number(to_char(p_date,'D'));
+    v_day_no := weekday_number(p_date);
     CASE
       WHEN (NOT p_saturday_workday AND v_day_no = gc_saturday) 
       OR (NOT p_sunday_workday AND v_day_no = gc_sunday) THEN
@@ -58,7 +64,8 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
       FROM country_holiday H
       WHERE H.country_id = p_country_id
       AND H.year_no = extract(YEAR FROM p_date)
-      AND H.holiday_date = p_date;
+      AND H.holiday_date >= TRUNC(p_date)
+      AND H.holiday_date < TRUNC(p_date) + 1;
     r_holiday holiday_cur%ROWTYPE;
     v_holiday BOOLEAN := FALSE;
   BEGIN
@@ -113,7 +120,7 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
   RETURN DATE 
   IS
   BEGIN
-    RETURN last_day(add_months(p_date,-1))+1;
+    RETURN TRUNC(p_date, 'MM');
   EXCEPTION
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected eror.' ,sqlerrm, 'UTIL_DATE.FIRST_DAY', 'S', gc_error);
@@ -134,14 +141,14 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     IF p_day_no < 1 OR p_day_no > 7 THEN
       RAISE out_of_range;
     END IF;
-    v_start_dayno := to_number(to_char(first_day(p_date),'D'));
+    v_start_dayno := weekday_number(first_day(p_date));
     v_offset := (p_day_no - v_start_dayno);
     IF v_offset > 7 THEN
       v_offset := v_offset - 7;
     ELSIF v_offset < 0 THEN
       v_offset := v_offset + 7;
     END IF;
-    v_result_date := to_date(first_day(p_date) + v_offset);
+    v_result_date := first_day(p_date) + v_offset;
     RETURN v_result_date;
   EXCEPTION
     WHEN out_of_range THEN
@@ -166,14 +173,14 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     IF p_day_no < 1 OR p_day_no > 7 THEN
       RAISE out_of_range;
     END IF;
-    v_start_dayno := to_number(to_char(last_day(p_date),'D'));
+    v_start_dayno := weekday_number(last_day(TRUNC(p_date)));
     v_offset := (v_start_dayno - p_day_no);
     IF v_offset > 7 THEN
       v_offset := v_offset - 7;
     ELSIF v_offset < 0 THEN
       v_offset := v_offset + 7;
     END IF;
-    v_result_date := to_date(last_day(p_date) - v_offset);
+    v_result_date := last_day(TRUNC(p_date)) - v_offset;
     RETURN v_result_date;
   EXCEPTION
     WHEN out_of_range THEN
@@ -193,19 +200,18 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
   RETURN DATE 
   IS
     v_current_date DATE;
-    v_working_day BOOLEAN;
     v_last_day_of_month DATE;
   BEGIN
     v_current_date := first_day(p_date); -- Start at the first day of the month for the specified date
-    v_working_day := FALSE;
-    v_last_day_of_month := last_day(p_date);
-    WHILE NOT v_working_day AND v_current_date <= v_last_day_of_month LOOP
+    v_last_day_of_month := last_day(TRUNC(p_date));
+    WHILE v_current_date <= v_last_day_of_month LOOP
       IF is_a_working_day(v_current_date, p_country_id, p_saturday_workday, p_sunday_workday) THEN
-        EXIT;
+        RETURN v_current_date;
       END IF;
       v_current_date := v_current_date +1;
     END LOOP;
-    RETURN v_current_date;
+    -- No working day was found within the month.
+    RETURN NULL;
   EXCEPTION
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected eror.' ,sqlerrm, 'UTIL_DATE.FIRST_WORKDAY_MONTH', 'S', gc_error);
@@ -221,19 +227,18 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
   RETURN DATE 
   IS
     v_current_date DATE;
-    v_working_day BOOLEAN;
     v_first_day_of_month DATE;
   BEGIN
-    v_current_date := last_day(p_date); -- Start at the last day of the month for the specified date
-    v_working_day := FALSE;
-    v_first_day_of_month := last_day(add_months(p_date,-1))+1;
-    WHILE NOT v_working_day AND v_current_date >= v_first_day_of_month LOOP
+    v_current_date := last_day(TRUNC(p_date)); -- Start at the last day of the month for the specified date
+    v_first_day_of_month := first_day(p_date);
+    WHILE v_current_date >= v_first_day_of_month LOOP
       IF is_a_working_day(v_current_date, p_country_id, p_saturday_workday, p_sunday_workday) THEN
-        EXIT;
+        RETURN v_current_date;
       END IF;
       v_current_date := v_current_date -1;
     END LOOP;
-    RETURN v_current_date;
+    -- No working day was found within the month.
+    RETURN NULL;
   EXCEPTION
     WHEN OTHERS THEN
       util_admin.log_message('Unexpected eror.' ,sqlerrm, 'UTIL_DATE.LAST_WORKDAY_MONTH', 'S', gc_error);
@@ -252,12 +257,12 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     v_current_date DATE;
     v_working_day_count NUMBER;
   BEGIN
-    IF p_date_end < p_date_start THEN
+    IF TRUNC(p_date_end) < TRUNC(p_date_start) THEN
       RETURN 0;
     END IF;
-    v_current_date := p_date_start;
+    v_current_date := TRUNC(p_date_start);
     v_working_day_count :=0;
-    WHILE v_current_date <= p_date_end LOOP
+    WHILE v_current_date <= TRUNC(p_date_end) LOOP
       IF is_a_working_day(v_current_date, p_country_id, p_saturday_workday, p_sunday_workday) THEN
         v_working_day_count := v_working_day_count +1;
       END IF;
@@ -285,16 +290,16 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     v_end_offset NUMBER;
     v_count_days NUMBER;
   BEGIN
-    IF p_date_start > p_date_end THEN
+    IF TRUNC(p_date_start) > TRUNC(p_date_end) THEN
       RETURN 0;
     END IF;
-    v_total_days := (p_date_end - p_date_start) +1;
-    v_start_dayno := to_number(to_char(p_date_start,'D'));
+    v_total_days := (TRUNC(p_date_end) - TRUNC(p_date_start)) +1;
+    v_start_dayno := weekday_number(p_date_start);
     v_start_offset := c_days_in_week - (v_start_dayno+(c_days_in_week-p_dayno));
     IF v_start_offset < 0 THEN
       v_start_offset := v_start_offset+c_days_in_week;
     END IF;
-    v_end_dayno := to_number(to_char(p_date_end,'D')); 
+    v_end_dayno := weekday_number(p_date_end); 
     v_end_offset := v_end_dayno+(c_days_in_week-p_dayno);
     IF v_end_offset >= c_days_in_week THEN
       v_end_offset := v_end_offset-c_days_in_week;
@@ -317,11 +322,12 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
   RETURN NUMBER 
   IS
    CURSOR holiday_cur(p_country_id country_holiday.country_id%TYPE, p_date_start DATE, p_date_end DATE) IS
-      SELECT H.holiday_date
+      SELECT DISTINCT TRUNC(H.holiday_date) AS holiday_date
       FROM country_holiday H
       WHERE H.country_id = p_country_id
-      AND   H.holiday_date >= p_date_start
-      AND   H.holiday_date <= p_date_end;
+      AND   H.year_no = EXTRACT(YEAR FROM H.holiday_date)
+      AND   H.holiday_date >= TRUNC(p_date_start)
+      AND   H.holiday_date < TRUNC(p_date_end) + 1;
     v_total_days NUMBER := 0;
     v_dayno NUMBER;
     v_total_saturdays NUMBER := 0; -- Total non working Saturdays in period
@@ -329,11 +335,11 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     v_total_holidays NUMBER := 0;
     v_total_working_days NUMBER := 0;
   BEGIN
-    IF p_date_end < p_date_start THEN
+    IF TRUNC(p_date_end) < TRUNC(p_date_start) THEN
       RETURN 0;
     END IF;
 
-    v_total_days := (p_date_end - p_date_start) +1;
+    v_total_days := (TRUNC(p_date_end) - TRUNC(p_date_start)) +1;
 
     -- Calculate number of non working Satudays in period
     IF NOT p_saturday_workday THEN
@@ -351,7 +357,7 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
 
     -- Count the holidays within the period
     FOR r_holiday IN holiday_cur(p_country_id, p_date_start, p_date_end) LOOP
-      v_dayno := to_number(to_char(r_holiday.holiday_date,'D'));
+      v_dayno := weekday_number(r_holiday.holiday_date);
       IF v_dayno < gc_saturday OR (p_saturday_workday AND v_dayno = gc_saturday) OR (p_sunday_workday AND v_dayno = gc_sunday) THEN
         -- Only count weekends as holidays if they are usually working days, otherwise you may count a weekend twice as a non working day
         v_total_holidays := v_total_holidays+1;
@@ -406,12 +412,12 @@ CREATE OR REPLACE PACKAGE BODY util_date AS
     c18 CONSTANT INTEGER :=114;
   BEGIN
   
-   IF p_year < 1 OR p_year > 3000 THEN
+   IF p_year IS NULL OR p_year < 1 OR p_year > 3000 OR p_year <> TRUNC(p_year) THEN
     RAISE e_invalid_data;
    END IF;
    
    
-   v_current_year := floor(p_year);
+   v_current_year := p_year;
    a := mod(v_current_year,c1);
    b := floor(v_current_year / c2);
    c := mod(v_current_year,c2);

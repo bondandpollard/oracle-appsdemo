@@ -5,6 +5,13 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** 
   ** Module Name   : util_date
   ** Description   : Date manipulation functions
+  **
+  ** Weekday calculations use ISO numbering: Monday = 1, Sunday = 7,
+  ** independent of NLS_TERRITORY. Use a Gregorian NLS_CALENDAR for month
+  ** boundaries and Easter calculations. Calendar-day and holiday calculations
+  ** ignore time components; date-returning calendar functions return midnight.
+  ** Easter and related festival functions require a whole year from 1 to 3000;
+  ** invalid or NULL years return NULL.
   ** 
   **------------------------------------------------------------------------
   ** Modification History
@@ -22,6 +29,10 @@ CREATE OR REPLACE PACKAGE util_date AS
   **                                        first_day_month --> month_first_day
   **                                        last_day_month  --> month_day_last
   ** 12/04/2026       Ian Bond            Add good_friday and correct easter_friday and easter_saturday.
+  ** 05/12/2026       Ian Bond            Clarify date calculation and return value comments.
+  ** 05/12/2026       Ian Bond            Return NULL when no working day exists in the month.
+  **                                      Ignore time components in calendar and holiday calculations;
+  **                                      use ISO weekday numbering and reject fractional or NULL years.
   */
 
 
@@ -70,7 +81,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   /*
   ** count_day_of_week - Count occurrences of day between dates
   **
-  ** Count occurrence of specified day of week between two dates
+  ** Count occurrences of the specified day of week between two dates, inclusive.
   **
   ** IN
   **   p_date_start         - Beginning date in range
@@ -79,7 +90,8 @@ CREATE OR REPLACE PACKAGE util_date AS
   **                            1 = Monday
   **                            2 = Tuesday etc
   ** RETURN
-  **   NUMBER  Count of occurrences of given day in range
+  **   NUMBER  Count of occurrences of given day in range, or 0 if end precedes start.
+  **           NULL on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -101,7 +113,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   p_sunday_workday     - TRUE if Sundays are working days
   ** RETURN
   **   BOOLEAN  TRUE if the date is a non-working Saturday or Sunday
-  **            FALSE in all other cases
+  **            FALSE otherwise, or NULL on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -122,7 +134,8 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   p_country_id   - Check holiday dates for this country 
   **                    as defined in table COUNTRY_HOLIDAY
   ** RETURN
-  **   BOOLEAN   TRUE if the date is a holiday, otherwise FALSE
+  **   BOOLEAN   TRUE if the date matches a holiday, otherwise FALSE.
+  **             NULL on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -136,7 +149,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   **
   ** Returns value TRUE if the specified date is a working day 
   ** (not a holiday or non-working weekend day), 
-  ** FALSE if the date is a holiday or weekend.
+  ** FALSE if the date is a holiday or a non-working weekend day.
   ** 
   **
   ** The holiday dates for each country are defined in the table
@@ -150,7 +163,8 @@ CREATE OR REPLACE PACKAGE util_date AS
 
   ** RETURN
   **   BOOLEAN   TRUE if the date is a working day 
-  **             FALSE in all other cases
+  **             FALSE for a holiday or non-working weekend day.
+  **             NULL on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -255,7 +269,8 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   p_sunday_workday    - TRUE if Sundays are working days
   **                         FALSE if they are weekend non-work days.
   ** RETURN
-  **   DATE   Is the date of the first working day in the month
+  **   DATE   First working day in the month, or NULL if none is found
+  **          or on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -283,7 +298,8 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   p_sunday_workday    - TRUE if Sundays are working days
   **                         FALSE if they are weekend non-work days.
   ** RETURN
-  **   DATE   Is the date of the last working day in the month
+  **   DATE   Last working day in the month, or NULL if none is found
+  **          or on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -302,7 +318,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** using a loop to solve a problem. You should use the efficient algorthmic
   ** function WORKING_DAYS instead.
   **
-  ** Returns the number of working days between two dates. 
+  ** Returns the number of working days between two dates, inclusive. 
   ** Holidays for the specified country are excluded. 
   ** Weekends are excluded depending on the value given for 
   ** p_saturday_workday and p_sunday_workday. 
@@ -313,7 +329,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   To get the number of working days remaining in the current month, for country UK 
   **   where Saturday and Sunday are not working days:
   ** 
-  **   n := util_date.working_days_between(SYSDATE, last_day(SYSDATE), 'UK', FALSE, FALSE);
+  **   n := util_date.working_days_between(TRUNC(SYSDATE), last_day(TRUNC(SYSDATE)), 'UK', FALSE, FALSE);
   **
   ** IN
   **   p_date_start        - First date in range 
@@ -325,7 +341,8 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   p_sunday_workday    - TRUE if Sundays are working days
   **                         FALSE if they are weekend non-work days
   ** RETURN
-  **   NUMBER  Is the count of working days within the specified date range
+  **   NUMBER  Count of working days in the inclusive range, or 0 if end precedes start.
+  **           NULL on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -346,7 +363,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** This method is many orders of magnitude quicker than the loop method in function working_days_between, 
   ** depending on the range of dates supplied.
   **
-  ** Returns the number of working days between two dates. 
+  ** Returns the number of working days between two dates, inclusive. 
   ** Holidays for the specified country are excluded. 
   ** Weekends are excluded depending on the value given for 
   ** p_saturday_workday and p_sunday_workday. 
@@ -357,7 +374,7 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   To get the number of working days remaining in the current month, for country UK 
   **   where Saturday and Sunday are not working days:
   ** 
-  **   n := util_date.working_days(SYSDATE, last_day(SYSDATE), 'UK', FALSE, FALSE);
+  **   n := util_date.working_days(TRUNC(SYSDATE), last_day(TRUNC(SYSDATE)), 'UK', FALSE, FALSE);
   **
   ** IN
   **   p_date_start        - First date in range 
@@ -369,7 +386,8 @@ CREATE OR REPLACE PACKAGE util_date AS
   **   p_sunday_workday    - TRUE if Sundays are working days
   **                         FALSE if they are weekend non-work days
   ** RETURN
-  **   NUMBER  Is the count of working days within the specified date range
+  **   NUMBER  Count of working days in the inclusive range, or 0 if end precedes start.
+  **           NULL on a handled exception.
   ** EXCEPTIONS
   **   <exception_name1>      - <brief description>
   */
@@ -387,11 +405,13 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Easter Sunday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Easter Sunday falls for the specified year
   ** EXCEPTIONS
-  **   e_invalid_data      - Reports error if p_year is not a valid integer between 1 and 3000.
+  **   e_invalid_data      - NULL, fractional years and years outside 1 to 3000
+  **                         are rejected; the error is logged and NULL returned.
+  **   Unexpected exceptions are logged and NULL returned.
   */
   FUNCTION easter_sunday(
     p_year IN  NUMBER
@@ -403,11 +423,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Easter Monday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Easter Monday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION easter_monday(
     p_year IN NUMBER
@@ -421,11 +441,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Not to be confused with Easter Friday, which is the Friday following Easter Sunday.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Good Friday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION good_friday(
     p_year IN NUMBER
@@ -439,11 +459,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Not to be confused with Good Friday, which is the Friday before Easter.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Easter Friday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION easter_friday(
     p_year IN NUMBER
@@ -456,11 +476,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Easter Saturday is the 6th day after Easter Sunday.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Easter Saturday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION easter_saturday(
     p_year IN NUMBER
@@ -472,11 +492,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Shrove Tuesday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Shrove Tuesday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION shrove_tuesday(
     p_year IN NUMBER
@@ -488,11 +508,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Ash Wednesday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Ash Wednesday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION ash_wednesday(
     p_year IN NUMBER
@@ -504,11 +524,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Palm Sunday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Palm Sunday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION palm_sunday(
     p_year IN NUMBER
@@ -521,11 +541,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Also known as Pentecost, from the Greek for 50th.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Whitsun falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION whitsun(
     p_year IN NUMBER
@@ -537,11 +557,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Whit Monday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Whit Monday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */ 
   FUNCTION whit_monday(
     p_year IN NUMBER
@@ -553,11 +573,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Ascension for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Ascension falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION ascension_day(
     p_year IN NUMBER
@@ -569,11 +589,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Corpus Christi for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Corpus Christi falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   -- Returns the date of Corpus Christi for the given year
   FUNCTION corpus_christi(
@@ -586,11 +606,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Mardi Gras for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Mardi Gras falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION mardi_gras(
     p_year IN NUMBER
@@ -602,11 +622,11 @@ CREATE OR REPLACE PACKAGE util_date AS
   ** Returns the date of Carnival Monday for a specified year.
   **
   ** IN
-  **   p_year         - A 4-digit year number
+  **   p_year         - A whole year from 1 to 3000
   ** RETURN
   **   DATE  is the date on which Carnival Monday falls for the specified year
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   Returns NULL if EASTER_SUNDAY returns NULL.
   */
   FUNCTION carnival_monday(
     p_year IN NUMBER
