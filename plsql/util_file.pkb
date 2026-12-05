@@ -17,7 +17,7 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
   ** RETURN
   **   BOOLEAN   TRUE if file found, otherwise FALSE
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   File attribute errors are propagated to the caller.
   */
   FUNCTION file_exists (
     p_directory IN VARCHAR2,
@@ -46,11 +46,12 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
   **
   ** IN
   **   p_file_in         - File Identifier
-  **   p_line_out        - String containing contents of record
+  ** OUT
+  **   p_line_out        - String containing contents of record, NULL at end of file
   ** RETURN
-  **   BOOLEAN   TRUE if record retrieved, otherwise FALSE if no data.
+  **   BOOLEAN   TRUE if a record is retrieved, FALSE at end of file.
   ** EXCEPTIONS
-  **   <exception_name1>      - <brief description>
+  **   NO_DATA_FOUND is handled as end of file; other errors propagate.
   */
   FUNCTION get_line_next (
     p_file_in     IN   UTL_FILE.FILE_TYPE, 
@@ -88,7 +89,7 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
     l_fileid importcsv.fileid%TYPE;
   BEGIN
     -- The DBA must create the following directory and grant access privileges to it
-    -- NB: The directory name must be in uppercase or you get the error ORA-29280 Invalid Directory Path
+    -- NB: Use the exact Oracle directory object name (uppercase DATA_IN in this schema).
     l_directory := gc_import_directory;
     l_filename := p_filename;
 
@@ -106,7 +107,7 @@ CREATE OR REPLACE PACKAGE BODY util_file AS
     WHILE get_line_next(l_f1, l_rec) LOOP
         l_rec_count := l_rec_count +1;
 
-        -- Index recid is generated from a sequence by the trigger insert_importcsv
+        -- IMPORTCSV.RECID is generated automatically by the identity column.
         INSERT INTO importcsv (
             fileid,
             filename,
