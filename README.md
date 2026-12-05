@@ -30,17 +30,21 @@ Review the installation instructions and supplied scripts before running them. U
 
 ## Automated testing
 
-The project includes repeatable PL/SQL test scripts that compare actual function results with expected results and report individual PASS/FAIL outcomes, together with a final summary.
+APPSDEMO includes automated, self-checking regression tests for all 12 PL/SQL packages, covering normal operation, boundary conditions, invalid inputs, error handling, database transactions, CSV file operations and integration between packages.
 
-| Test suite | Tests passed | Tests failed |
-| --- | ---: | ---: |
-| [SEARCH — test_search.sql](test/search/test_search.sql) | 130 | 0 |
-| [STATS — test_stats.sql](test/statistics/test_stats.sql) | 59 | 0 |
-| **Total** | **189** | **0** |
+The complete suite was executed successfully on Oracle AI Database 26ai Free (23.26.1.0.0) on 5 December 2026: **801 assertions passed, 0 failed**.
 
-These results were recorded during local Oracle regression testing in November 2026. The tests cover normal operation, boundary conditions and invalid inputs, as applicable to each package. They can be rerun following changes to the software.
+From the repository root, connect to a dedicated APPSDEMO test schema using SQL*Plus and run:
 
-Further test documentation is available in [SEARCH.md](test/acceptance-testing/SEARCH.md) and [IMPORT-ACCEPTANCE-TESTS.md](test/acceptance-testing/IMPORT-ACCEPTANCE-TESTS.md).
+```sql
+@test/regression-testing/test_all.sql
+```
+
+Each package can also be tested independently. The scripts report individual PASS/FAIL outcomes and package summaries, roll back temporary database changes and explicitly remove temporary test files. Deliberate failure-path tests may produce expected application error messages.
+
+See the [regression testing guide](test/regression-testing/README.md) for prerequisites, individual test scripts, expected assertion counts and cleanup limitations. Read the prerequisites before running the tests.
+
+Separate [import acceptance tests](test/acceptance-testing/IMPORT-ACCEPTANCE-TESTS.md) cover end-to-end batch processing, transaction outcomes and recovery. Additional SEARCH test documentation is available in [SEARCH.md](test/regression-testing/SEARCH.md).
 
 ## Repository structure
 

@@ -58,4 +58,5 @@ Run only in a dedicated test session. Scripts roll back temporary database fixtu
 
 When changing a package, run its regression script and the complete suite before release. Add an independently checked assertion for each corrected defect where practical. Retain the existing development scripts and separate end-to-end acceptance tests for batch execution, commit and recovery behaviour. See [SEARCH.md](SEARCH.md) for additional SEARCH reference information and [Import acceptance tests](../acceptance-testing/IMPORT-ACCEPTANCE-TESTS.md) for operational testing evidence.
 
-The baseline inventory is 801 expected assertions as of 5 December 2026. The full master execution must be verified in Oracle before recording a successful integrated run.
+The baseline inventory is 801 expected assertions as of 5 December 2026. 
+The complete regression suite was executed successfully on Oracle AI Database 26ai Free (23.26.1.0.0) on 5 December 2026. All 801 assertions across the 12 package suites passed, with zero failures.
