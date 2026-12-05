@@ -3,10 +3,11 @@ CREATE OR REPLACE PACKAGE BODY stats AS
   /*
   ** Modification History
   ** 29/11/2026       Ian Bond            Return NULL on null list; remove obsolete integer-only validation.
+  ** 05/12/2026       Ian Bond            Correct section heading and numeric rounding comments.
   */
 
   /*
-  ** Private functions and procedures
+  ** Public functions and procedures
   */
   
   FUNCTION median_array(
@@ -423,7 +424,7 @@ CREATE OR REPLACE PACKAGE BODY stats AS
     END IF;
     
     -- Variance should never be negative, but guard against tiny -ve
-    -- due to floating error.
+    -- due to numeric rounding.
     IF v_var < 0 THEN 
       IF v_var >= -1e-12 THEN 
         v_var := 0;
@@ -493,7 +494,7 @@ CREATE OR REPLACE PACKAGE BODY stats AS
     END IF;
     
     -- Variance should never be negative, but guard against tiny -ve
-    -- due to floating error.
+    -- due to numeric rounding.
     IF v_var < 0 THEN 
       IF v_var >= -1e-12 THEN 
         v_var := 0;

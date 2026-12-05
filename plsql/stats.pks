@@ -13,6 +13,7 @@ CREATE OR REPLACE PACKAGE stats AS
   **------------------------------------------------------------------------
   ** 14/05/2026       Ian Bond            Move stats functions from util_numeric package, reference types in plsql_types.pks.
   ** 29/11/2026       Ian Bond            Clarify numeric inputs, percentile limits and error return values.
+  ** 05/12/2026       Ian Bond            Correct median, mode and frequency-table documentation.
   */
  
   
@@ -54,6 +55,8 @@ CREATE OR REPLACE PACKAGE stats AS
   ** Direct frequency-table calculations expect a valid dense table, with
   ** distinct ascending keys and positive integer frequencies. Not every
   ** helper independently validates these preconditions.
+  ** Named exceptions in function descriptions are handled within the functions,
+  ** logged and return NULL; they are not raised to the caller.
   ** On a failed GET_STATS call, test result.stats.sum_values IS NULL
   ** before using the result or calling either display procedure.
   ** Sample variance and sample standard deviation are NULL for N < 2.
@@ -125,10 +128,10 @@ CREATE OR REPLACE PACKAGE stats AS
   ** Populate a frequency table structure with data from an array of numbers.
   ** The frequency table will store a record for each distinct number in the array.
   ** Each record contains:
-  **    key                   - Unique occurrence of number in array
+  **    key                   - Distinct numeric value in array
   **    frequency             - Count of occurrences of key in array.
   **
-  ** The function will return the populated frequency table.
+  ** The function will return the populated frequency table in ascending key order.
   ** The frequency table will be used by other functions to calculate: Sum, Count,
   ** Mean, Mode (1 or more values), highest, lowest, range.
   **
@@ -144,6 +147,7 @@ CREATE OR REPLACE PACKAGE stats AS
   ** EXCEPTIONS
   **   e_null_array           - p_array must not be null.
   **   e_null_value           - p_array must not contain null values.
+  **   Unexpected errors are also logged and return NULL.
   */
   FUNCTION populate_frequency_table(
     p_array IN plsql_types.t_number_array
@@ -231,8 +235,9 @@ CREATE OR REPLACE PACKAGE stats AS
   ** frequency_table_median
   **
   ** Calculate the median value of the frequency table.
-  ** Median is the mid point value of array if number of elements is odd.
-  ** If number of elements is even, median is average of two mid values.
+  ** If total frequency (N) is odd, return the middle observation by rank.
+  ** If N is even, return the average of the two middle observations.
+  ** N is the sum of frequencies, not the number of distinct keys.
   **
   ** IN
   **   p_frequency_table      - Table of t_frequency_row
@@ -258,10 +263,11 @@ CREATE OR REPLACE PACKAGE stats AS
   **   p_frequency_table      - Table of t_frequency_row
   **
   ** RETURN
-  **   t_num_table            - Table of modes
+  **   t_num_table            - Table of all keys having the maximum frequency.
+  **                            Empty collection for NULL or empty input.
   **
   ** EXCEPTIONS
-  **   e_null_table           - p_frequency_table must not be null.
+  **   Unexpected errors are logged and return NULL.
   */
   FUNCTION frequency_table_mode(
     p_frequency_table IN plsql_types.t_frequency_table
@@ -291,7 +297,7 @@ CREATE OR REPLACE PACKAGE stats AS
   ** frequency_table_lowest
   **
   ** Calculate the lowest value in the frequency table.
-  ** The table is sorted ascending to lowest is the first value.
+  ** The table is sorted ascending so lowest is the first value.
   ** SQL equivalent MIN(n)
   **
   ** IN
@@ -528,7 +534,7 @@ CREATE OR REPLACE PACKAGE stats AS
   ** iqr - Interquartile range
   **
   ** Calculate interquartile range (midspread, middle 50%, H-spread) as the difference between the
-  ** 75th and 25th percentiles of the data.
+  ** 75th and 25th continuous percentiles of the data.
   **
   **
   ** IN
