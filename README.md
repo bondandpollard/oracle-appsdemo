@@ -6,6 +6,12 @@ APPSDEMO brings together relational database design, reusable PL/SQL packages, b
 
 The database schema is based on the classic SCOTT/TIGER training schema, extended to support data import and export, statistical analysis and holiday calendars.
 
+## Scope and licence
+
+APPSDEMO is intended for education, technical demonstration and experimentation. It illustrates techniques applicable to business software development but is not a production-ready commercial application.
+
+Released under the [MIT Licence](LICENSE).
+
 ## Features
 
 - Relational database schema and sample business data.
@@ -65,8 +71,4 @@ The [Bond & Pollard website](https://www.bondpollard.co.uk/) contains a series o
 
 The companion [C++ Statistics project](https://github.com/bondandpollard/statistics) demonstrates statistical calculations and CSV data interchange with APPSDEMO. It is a separate, optional application and is not required to use APPSDEMO.
 
-## Scope and licence
 
-APPSDEMO is intended for education, technical demonstration and experimentation. It illustrates techniques applicable to business software development but is not a production-ready commercial application.
-
-Released under the [MIT Licence](LICENSE).
