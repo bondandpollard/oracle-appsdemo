@@ -59,4 +59,6 @@ The UTIL_NUMERIC validation helpers treat initialised empty arrays as containing
 
 ## Acceptance tests
 
-Run `test_search.sql` in a test APPSDEMO installation after compiling the packages. It asserts expected results for all public SEARCH functions, input and boundary cases, the two numeric validation helpers, original-order duplicate removal, and a small STATS regression. The deliberately invalid cases emit diagnostic messages. A successful run reports `SEARCH tests: 130 passed, 0 failed`; any failed assertion produces an error. Review the output before release.
+From the repository root, run `@test/regression-testing/test_search.sql`
+in a clean SQL*Plus session connected to a test APPSDEMO installation
+after compiling the packages.
